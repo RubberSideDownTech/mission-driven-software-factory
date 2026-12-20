@@ -1,0 +1,10 @@
+{
+  "name": "factory-comment-check",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@vscode/tree-sitter-wasm": "0.3.1",
+    "@lumis-sh/wasm-dot": "0.26.4",
+    "@lumis-sh/wasm-dockerfile": "0.26.5"
+  }
+}

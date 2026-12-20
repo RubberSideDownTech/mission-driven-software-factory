@@ -1,0 +1,27 @@
+name: Publication
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  publication:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Install verified Gitleaks
+        run: |
+          mkdir "$RUNNER_TEMP/bin"
+          sh .devcontainer/install-gitleaks.sh "$RUNNER_TEMP/bin"
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+      - name: Check proposed commits and merge using the base branch scanner
+        run: |
+          git fetch --no-tags origin "$GITHUB_SHA"
+          bash software/check-publication-range.sh "$GITHUB_SHA" HEAD

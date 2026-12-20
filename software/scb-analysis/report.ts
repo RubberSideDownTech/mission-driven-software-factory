@@ -1,0 +1,207 @@
+import { createHash } from "node:crypto";
+import { accessSync, constants, readFileSync, realpathSync, statSync } from "node:fs";
+import { dirname, isAbsolute, join, sep } from "node:path";
+import { checkpointCorrectness, summarizeCorrectness } from "./correctness";
+import { decodeLauncherResult, type LauncherResult } from "./launcher-result";
+import { isWithin } from "./paths";
+import { asObject, planReconstruction, type JsonObject, type VerdictSelection } from "./reconstruction";
+
+type JsonObservation =
+  | { data: JsonObject; unavailable?: never }
+  | { data: null; unavailable: string };
+
+type LinkedObject = { path: string } & JsonObservation;
+
+type VerdictObservation =
+  | (Extract<VerdictSelection, { selected: true }> & JsonObservation)
+  | (Extract<VerdictSelection, { selected: false }> & { data?: never; unavailable?: never });
+
+type EvidenceLocation = { path: string } | { unavailable: string };
+type TextObservation = { source: string } | { unavailable: string };
+const missingEvidence = { unavailable: "File missing or unreadable." };
+
+function parseIndex(source: string): JsonObject {
+  try {
+    return asObject(JSON.parse(source));
+  } catch {
+    throw new Error("problem-run.json is not a JSON object.");
+  }
+}
+
+function childPath(directory: string, name: string): string {
+  return directory.endsWith(sep) ? `${directory}${name}` : `${directory}${sep}${name}`;
+}
+
+class PackageReader {
+  constructor(private readonly root: string) {}
+
+  private location(path: string, base?: string): EvidenceLocation {
+    if (isAbsolute(path) || path.includes("\0")) {
+      throw new Error("Evidence paths must be relative to the retained package.");
+    }
+
+    let current = this.root;
+    const relativePath = base === undefined ? path : childPath(base, path);
+    try {
+      for (const component of relativePath.split(sep)) {
+        if (!statSync(current).isDirectory()) return missingEvidence;
+        if (component === ".." || component === ".") {
+          accessSync(current, constants.X_OK);
+          if (component === "..") current = dirname(current);
+        } else if (component !== "") {
+          current = realpathSync(join(current, component));
+        }
+        if (!isWithin(this.root, current)) {
+          throw new Error(`Evidence path leaves the retained package: ${path}`);
+        }
+      }
+    } catch (error) {
+      const code = (error as NodeJS.ErrnoException).code;
+      if (code === "ENOENT" || code === "ENOTDIR") return missingEvidence;
+      if (code === "EACCES" || code === "EPERM") {
+        return { unavailable: "Permission denied while resolving the evidence path." };
+      }
+      throw error;
+    }
+    return { path: current };
+  }
+
+  reference(value: unknown, field: string, base?: string): string | null {
+    if (value == null) return null;
+    if (typeof value !== "string" || !value.trim()) {
+      throw new Error(`${field} must be a nonempty string.`);
+    }
+    this.location(value, base);
+    return value;
+  }
+
+  index(): Buffer {
+    try {
+      const location = this.location("problem-run.json");
+      if ("unavailable" in location) throw new Error(location.unavailable);
+      if (!statSync(location.path).isFile()) throw new Error("The index must be a regular file.");
+      return readFileSync(location.path);
+    } catch (error) {
+      const code = (error as NodeJS.ErrnoException).code;
+      const reason = code === "EACCES" || code === "EPERM"
+        ? "Permission denied while reading the index."
+        : error instanceof Error ? error.message : String(error);
+      throw new Error(`Cannot open problem-run.json: ${reason}`);
+    }
+  }
+
+  private readText(path: string): TextObservation {
+    const location = this.location(path);
+    if ("unavailable" in location) return location;
+    try {
+      if (!statSync(location.path).isFile()) return { unavailable: "Not a regular file." };
+      return { source: readFileSync(location.path, "utf8") };
+    } catch (error) {
+      const code = (error as NodeJS.ErrnoException).code;
+      const unavailable = code === "EACCES" || code === "EPERM"
+        ? "Permission denied while reading the evidence file."
+        : missingEvidence.unavailable;
+      return { unavailable };
+    }
+  }
+
+  private observeJson(path: string): JsonObservation {
+    const file = this.readText(path);
+    if ("unavailable" in file) return { data: null, unavailable: file.unavailable };
+    try {
+      return { data: asObject(JSON.parse(file.source)) };
+    } catch {
+      return { data: null, unavailable: "File is not a JSON object." };
+    }
+  }
+
+  json(path: string | null): LinkedObject | null {
+    return path === null ? null : { path, ...this.observeJson(path) };
+  }
+
+  verdict(selection: VerdictSelection): VerdictObservation {
+    if (selection.selected) {
+      return { ...selection, ...this.observeJson(selection.path) };
+    }
+    this.reference(selection.path, "verdict");
+    return selection;
+  }
+
+  private launcherResult(directory: string, id: string): { path: string } & LauncherResult {
+    const path = childPath(directory, "result.json");
+    let file: TextObservation;
+    try {
+      file = this.readText(path);
+    } catch {
+      return {
+        path, state: "unavailable", outcome: null,
+        reason: "Launcher result path could not be safely resolved within the retained run.",
+      };
+    }
+    if ("unavailable" in file) {
+      return { path, state: "unavailable", outcome: null, reason: file.unavailable };
+    }
+    const result = decodeLauncherResult(file.source, id);
+    if (result.state === "reported") {
+      try {
+        this.reference(result.snapshot, "launcher snapshot", directory);
+        this.reference(result.evidence, "launcher evidence", directory);
+      } catch {
+        return {
+          path, state: "malformed", outcome: null,
+          reason: "Launcher result links cannot be safely resolved within the retained run.",
+        };
+      }
+    }
+    return { path, ...result };
+  }
+
+  attempt(id: string) {
+    if (id === "." || id === ".." || id.includes("/") || id.includes("\0")) {
+      throw new Error("Attempt IDs must be single path components.");
+    }
+    const directory = join("attempts", id);
+    const record = this.json(childPath(directory, "attempt.json"));
+    this.reference(record?.data?.startingFiles, "attempt startingFiles", directory);
+    return { attemptId: id, record, launcherResult: this.launcherResult(directory, id) };
+  }
+
+  measurements(evidence: string | null) {
+    const measurement = this.json(evidence === null ? null : childPath(evidence, "measurement.json"));
+    const quality = measurement?.data?.quality;
+    const qualityReport = quality && typeof quality === "object" && !Array.isArray(quality)
+      ? this.json(this.reference((quality as JsonObject).report, "quality report"))
+      : null;
+    return { measurement, qualityReport };
+  }
+}
+
+export function readReport(root: string) {
+  const reader = new PackageReader(root);
+  const source = reader.index();
+  const plan = planReconstruction(parseIndex(source.toString("utf8")));
+  const checkpoints = plan.checkpoints.map(({ checkpoint, attemptIds, verdictSelection, ...state }) => {
+    const evidence = reader.reference(state.evidence, "evidence");
+    const verdict = reader.verdict(verdictSelection);
+    return {
+      checkpoint,
+      ...state,
+      submission: reader.reference(state.submission, "submission"),
+      digest: reader.reference(state.digest, "digest"),
+      verdict,
+      correctness: checkpointCorrectness(verdict, { problem: plan.run.problem, checkpoint, purpose: state.purpose }),
+      evidence,
+      attempts: attemptIds.map((id) => reader.attempt(id)),
+      ...reader.measurements(evidence),
+    };
+  });
+  return {
+    run: {
+      index: "problem-run.json",
+      indexSha256: createHash("sha256").update(source).digest("hex"),
+      ...plan.run,
+    },
+    correctness: summarizeCorrectness(checkpoints),
+    checkpoints,
+  };
+}

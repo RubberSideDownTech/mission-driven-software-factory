@@ -1,0 +1,8 @@
+{
+  "plain-doer": {
+    "input": "task-v1",
+    "graph": "plain-doer/task.fabro",
+    "config": "plain-doer/workflow.toml",
+    "launcher": "plain-doer/launch"
+  }
+}

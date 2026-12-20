@@ -1,0 +1,140 @@
+{
+  "fixture": "Synthetic alternative cases, not observations. Each attempt and native record is a separate file; example references are relative to attempt.json. null result means no file; malformed shows literal file contents. Retain safe partial evidence in every failure case.",
+  "examples": [
+    {
+      "attempt": {
+        "attemptId": "a2",
+        "runId": "example-worker-2",
+        "startingFiles": "input/source/",
+        "elapsedMs": 5000,
+        "requested": {
+          "provider": "openai-codex",
+          "model": "gpt-6-sol",
+          "effort": "medium"
+        },
+        "observed": {
+          "provider": "openai-codex",
+          "model": "gpt-6-sol",
+          "effort": null
+        },
+        "billingBasis": "subscription",
+        "chargeUsd": null,
+        "tokens": {
+          "input": 100,
+          "output": 30,
+          "cached": 0,
+          "reasoning": null
+        },
+        "inputs": {
+          "requirements": "input/task.md",
+          "assets": "input/assets/"
+        },
+        "snapshot": "output/source/",
+        "outcome": "timed_out",
+        "configuration": "configuration.json",
+        "nativeEvidence": {
+          "harness": "fabro",
+          "path": "native/fabro.json"
+        }
+      },
+      "native": {
+        "version": "example-version",
+        "runId": "example-worker-2",
+        "workflow": "workflow.fabro",
+        "config": "workflow.toml"
+      }
+    },
+    {
+      "attempt": {
+        "attemptId": "a2",
+        "runId": "example-worker-2",
+        "startingFiles": "input/source/",
+        "elapsedMs": 5000,
+        "requested": {
+          "provider": "openai-codex",
+          "model": "gpt-6-sol",
+          "effort": "medium"
+        },
+        "observed": {
+          "provider": "openai-codex",
+          "model": "gpt-6-sol",
+          "effort": null
+        },
+        "billingBasis": "subscription",
+        "chargeUsd": null,
+        "tokens": {
+          "input": 100,
+          "output": 30,
+          "cached": 0,
+          "reasoning": null
+        },
+        "inputs": {
+          "requirements": "input/task.md",
+          "assets": "input/assets/"
+        },
+        "snapshot": "output/source/",
+        "outcome": "timed_out",
+        "configuration": "configuration.json",
+        "nativeEvidence": {
+          "harness": "alternate",
+          "path": "native/alternate.json"
+        }
+      },
+      "native": {
+        "job": "example-job",
+        "engineRevision": "example-revision"
+      }
+    }
+  ],
+  "cases": [
+    {
+      "name": "reported",
+      "expectedAttemptId": "a2",
+      "result": {
+        "version": 1,
+        "attemptId": "a2",
+        "status": "timed_out",
+        "reason": "implementation timeout",
+        "snapshot": "output/source/",
+        "evidence": "output/evidence/"
+      },
+      "lineOutcome": "timed_out",
+      "controllerFailure": null
+    },
+    {
+      "name": "deadline",
+      "expectedAttemptId": "a2",
+      "result": null,
+      "lineOutcome": null,
+      "controllerFailure": "controller deadline"
+    },
+    {
+      "name": "missing",
+      "expectedAttemptId": "a2",
+      "result": null,
+      "lineOutcome": null,
+      "controllerFailure": "missing result"
+    },
+    {
+      "name": "malformed",
+      "expectedAttemptId": "a2",
+      "result": "{",
+      "lineOutcome": null,
+      "controllerFailure": "malformed result"
+    },
+    {
+      "name": "mismatched",
+      "expectedAttemptId": "a2",
+      "result": {
+        "version": 1,
+        "attemptId": "another",
+        "status": "timed_out",
+        "reason": "implementation timeout",
+        "snapshot": "output/source/",
+        "evidence": "output/evidence/"
+      },
+      "lineOutcome": null,
+      "controllerFailure": "attempt ID mismatch"
+    }
+  ]
+}

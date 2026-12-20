@@ -1,0 +1,38 @@
+_version = 1
+
+[workflow]
+graph = "task.fabro"
+
+[run.model]
+provider = "openai-codex"
+name = "gpt-6-sol"
+
+[run.model.controls]
+reasoning_effort = "medium"
+
+[run.model.fallbacks]
+
+[run.agent]
+fabro_tools = false
+
+[run.environment]
+id = "plain-doer"
+
+[environments.plain-doer]
+provider = "daytona"
+
+[environments.plain-doer.network]
+mode = "block"
+
+[environments.plain-doer.lifecycle]
+preserve = false
+stop_on_terminal = true
+
+[run.clone]
+enabled = false
+
+[run.run_branch]
+enabled = false
+
+[run.artifacts]
+include = ["plain-doer-source.v1"]

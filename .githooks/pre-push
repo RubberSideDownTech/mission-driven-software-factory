@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+set -euo pipefail
+while read -r local_ref tip remote_ref base; do
+  [[ $tip =~ ^0+$ ]] && continue
+  [[ $base =~ ^0+$ ]] && base=
+  bash software/check-publication-range.sh "$tip" "$base" </dev/null
+done

@@ -1,0 +1,38 @@
+# What should we try next?
+
+We want to help mission teams learn whether software improves outcomes for people. Our first research question is narrower: **what is the least engineering work needed to turn an idea into correct software that remains easy to understand and change?**
+
+Start with [the SCB laboratory](../software/scb-problem/README.md) and [one doer](../software/available-assembly-lines/plain-doer/README.md). The [first experiment](experiments/commission-scb-lab.md) checks whether a fresh analyst can reconstruct a trial before we publish a baseline.
+
+**Next decision:** Can the operator use the report to choose what to do next? Start with the [operator walkthrough](entries/2026-12-19-steel-thread.md).
+
+## What we learned before publication
+
+These lessons come from private trials. We’re starting a fresh public evidence record.
+
+- Record a wrong solution, an interrupted evaluation and a missing verdict separately. An analyst recovered scores but needed other records for retries and billing. Mark missing usage as unknown and distinguish subscription access from API pricing.
+- A reviewer can reject a story for formatting while overlooking the behavioral mistake. Test the reason for a verdict, not just its label. See the [story handoff](../stories/story_spec.md#identity-and-handoff).
+- Verify worker isolation and disposal before scaling.
+
+## Follow an investigation
+
+The dated notes preserve questions and sources from before publication. The December 19 syntheses revisit those private accounts. Use them to choose the next investigation.
+
+| If you need to decide… | Start here |
+|---|---|
+| Can we trust this comparison? | [What crossed a checkpoint?](entries/2026-12-19-lab-evidence.md) · [When should infrastructure change?](entries/2026-12-19-execution-and-recovery.md) |
+| Is another constraint worthwhile? | [Minimum sufficient constraints](entries/2026-12-16-minimum-sufficient-constraints.md) · [What escaped review?](entries/2026-12-19-review-effectiveness.md) · [Proposed paired comparison](experiments/compose-review-loops.md) |
+| Who or what should do a check? | [Choosing compute](entries/2026-12-14-choosing-compute.md) · [Helping the writer or the reviewer?](entries/2026-12-19-specification-effectiveness.md) |
+| What must survive a rewrite? | [Find a counterexample](entries/2026-12-14-properties-and-counterexamples.md) · [Stories as changes](entries/2026-12-14-stories-as-deltas.md) · [Compare regeneration approaches](entries/2026-12-14-stories-and-regeneration.md) |
+| Which handoff should we automate? | [Trace a correction](entries/2026-12-19-reconstructing-agent-work.md) · [Challenge the timeline](entries/2026-12-17-evidence-assisted-eventstorming.md) · [When does an event warrant work?](entries/2026-12-17-event-driven-software-factory.md) |
+| What would tell us a change helped? | [Decisions, actions and feedback](entries/2026-12-18-decisions-actions-and-feedback.md) · [Knowledge worth reusing](entries/2026-12-19-assembly-line-knowledge.md) |
+
+**Next three documentation changes:** [Do reviews make instructions clearer or just longer?](entries/2026-12-20-review-and-hedging.md) Compare first drafts with the changes reviewers request.
+
+## Questions to revisit after the baseline
+
+- Which [Lean and XP practices](../domain/references.md#lean-experimentation-process-control--organizational-learning) address properties of software, which address human limitations, and what new practices do agents make practical?
+- Does a structured story prevent more errors than a clarified idea? Does adding independent review justify its whole-task cost? Change one thing at a time.
+- Does settled-agent feedback change the next action, repeat known problems or miss defects caught at handoff? Does keeping implementation code free of comments help maintainers or just move ambiguity elsewhere? These are local trials, not requirements for benchmark subjects.
+
+Write [observations](entries/entry_spec.md) and [predictions](experiments/experiment_spec.md) separately. Follow the [public evidence boundary](../decisions/0007-review-public-changes-before-integration.md). Pi’s settled-run reviews are advisory; use `/review-notebook` or `/review-experiments` to reassess a collection.

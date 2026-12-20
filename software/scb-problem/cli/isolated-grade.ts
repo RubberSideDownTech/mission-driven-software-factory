@@ -1,0 +1,92 @@
+import { execFileSync, spawnSync } from "node:child_process";
+import { createHash, randomUUID } from "node:crypto";
+import { readFileSync, writeFileSync } from "node:fs";
+import { isAbsolute, join, relative } from "node:path";
+import { evaluatorRevision, validateVerdict } from "./evaluate.ts";
+import { inputDigest, realArtifact, verifyAttemptEvidence } from "./implementation-evidence.ts";
+import { parseLineResult } from "./implementation-result.ts";
+import { catalogRevision } from "./problems.ts";
+import type { WorkRequest } from "./request.ts";
+import { trustedExecutable, verifyExecutable, writeJson } from "./run-handoffs.ts";
+
+function readObject(path: string) {
+  const data: unknown = JSON.parse(readFileSync(path, "utf8"));
+  if (!data || typeof data !== "object" || Array.isArray(data)) throw new Error("Expected JSON object: " + path);
+  return data as Record<string, unknown>;
+}
+
+export function retainAttempt(root: string, id: string) {
+  const report = parseLineResult(readObject(realArtifact(root, "result.json", "file")), id);
+  if (report.kind !== "reported") throw new Error(report.reason);
+  const result = report.result;
+  verifyAttemptEvidence(root, id, result, {
+    requirements: inputDigest(join(root, "input/task.md")),
+    assets: inputDigest(join(root, "input/assets")),
+    startingFiles: inputDigest(join(root, "input/source")),
+    emptyStart: false,
+  }, [], result.snapshot);
+  const record = readObject(join(root, result.evidence, "attempt.json"));
+  const native = record.nativeEvidence as { harness: string; path: string };
+  const execution = typeof record.execution === "string" ? join(result.evidence, record.execution) : null;
+  if (execution !== null) {
+    if (isAbsolute(execution) || execution.split("/").includes("..")) throw new Error("Execution link escapes the attempt.");
+    realArtifact(root, execution, "file");
+  }
+  writeJson(join(root, "attempt.json"), {
+    ...record,
+    inputs: { requirements: "input/task.md", assets: "input/assets/" },
+    startingFiles: "input/source/",
+    snapshot: result.snapshot,
+    configuration: join(result.evidence, String(record.configuration)),
+    execution,
+    nativeEvidence: { ...native, path: join(result.evidence, native.path) },
+  });
+}
+
+type Evaluation = Extract<WorkRequest, { command: "evaluate" }>;
+
+export function gradeIsolated(
+  executable: ReturnType<typeof trustedExecutable>, request: Evaluation, runRoot: string,
+) {
+  verifyExecutable(executable, "Isolated grader");
+  const { source, output, problem, checkpoint } = request;
+  const runId = randomUUID();
+  const start = performance.now();
+  const child = spawnSync(executable.path, [
+    "evaluate", "--problem", problem, "--checkpoint", String(checkpoint),
+    "--source", source, "--output", output,
+  ], {
+    cwd: runRoot, env: { PATH: process.env.PATH }, timeout: 720_000, killSignal: "SIGKILL",
+    stdio: ["ignore", "ignore", "inherit"],
+  });
+  const elapsedMs = Math.round(performance.now() - start);
+  if (child.error || child.status !== 0) {
+    throw new Error(`Isolated grade or release failed: ${child.error?.message ?? child.signal ?? child.status}`);
+  }
+  verifyExecutable(executable, "Isolated grader");
+  const file = (name: string) => realArtifact(output, name, "file");
+  validateVerdict(file("evaluation.json"), request);
+  const submission = readObject(file("submission.json"));
+  const tools = readObject(file("tools.json"));
+  if (submission.catalogRevision !== catalogRevision || submission.problem !== problem ||
+      submission.checkpoint !== `checkpoint_${checkpoint}` || submission.snapshot !== "source/" ||
+      tools.evaluatorRevision !== evaluatorRevision || !tools.scorer || typeof tools.scorer !== "object") {
+    throw new Error("Isolated grader returned a different submission or evaluator.");
+  }
+  readObject(file("report.json"));
+  readObject(file("quality.json"));
+  writeJson(join(output, "../measurement.json"), {
+    checkpoint: submission.checkpoint,
+    graderAttempts: [{ runId, elapsedMs, tokens: null, chargeUsd: null }],
+    quality: { ...tools.scorer, scope: "graded source tree", report: relative(runRoot, file("quality.json")) },
+  });
+}
+
+export function archiveSubmission(grader: string) {
+  const archive = join(grader, "submission.tar");
+  execFileSync("tar", ["-cf", archive, "-C", join(grader, "source"), "."], {
+    env: { PATH: process.env.PATH }, timeout: 30_000,
+  });
+  const digest = createHash("sha256").update(readFileSync(archive)).digest("hex");
+  writeFileSync(join(grader, "submission.sha256"), `${digest}  submission.tar\n`, { flag: "wx", mode: 0o600 });
+}

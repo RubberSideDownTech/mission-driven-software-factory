@@ -1,0 +1,12 @@
+{
+  "defaultProvider": "openai",
+  "defaultModel": "gpt-6.3-astra",
+  "defaultThinkingLevel": "medium",
+  "packages": [
+    "git:github.com/firecrawl/pi-firecrawl@f11f6357696ba198f2eac5ea659e5fa92c777804"
+  ],
+  "defaultTools": ["+codemode"],
+  "codemode": {
+    "mode": "on"
+  }
+}

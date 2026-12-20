@@ -1,0 +1,1 @@
+Follow spec_spec.md. Identify changed requirements and review dependencies. Check each substantive change against a missed case and a nearby valid case. After human approval, independently reassess affected artifacts, including unchanged ones, against the approved spec revision. Report unavailable checks as incomplete. Keep repairs separate from spec changes.

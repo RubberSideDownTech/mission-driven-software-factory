@@ -1,0 +1,239 @@
+import { randomUUID } from "node:crypto";
+import { mkdirSync, mkdtempSync, readdirSync } from "node:fs";
+import { basename, isAbsolute, join } from "node:path";
+import { directoryLocation, InvalidDirectoryPath, isWithin } from "../../scb-analysis/paths.ts";
+import { assemblyLineDirectory, readAssemblyLine } from "./preflight.ts";
+import { catalogRevision, readRunPlan } from "./problems.ts";
+import { parseCheckpointNumber, type WorkRequest } from "./request.ts";
+import {
+  launcherDeadlineMs, launcherDisposalCeilingMs, type LauncherDeadline, type RunMode,
+} from "./launcher-limits.ts";
+import {
+  controlledEvidence, evaluateFixture, LauncherDeadlineError, launchTask, rejectDeclaredAssets,
+  stageSubmission, trustedExecutable, writeJson,
+} from "./run-handoffs.ts";
+import { evaluate, evaluatorRevision, requireOfflineGrader } from "./evaluate.ts";
+import { archiveSubmission, gradeIsolated, retainAttempt } from "./isolated-grade.ts";
+import { sourceDigest } from "./source-tree.ts";
+
+type RunRequest = Extract<WorkRequest, { command: "run" }>;
+type Reply = { code: 0 | 1 | 2; text: string };
+type CheckpointRecord = {
+  checkpoint: string;
+  attemptIds: string[];
+  implementation: "not_started" | "completed" | "failed" | "timed_out" | null;
+  controllerFailure: string | null;
+  launcherDeadline: LauncherDeadline | null;
+  secondaryFailure: { stage: string; reason: string } | null;
+  evaluation: "not_started" | "failed" | "valid";
+  purpose: "normal" | "diagnostic" | null;
+  submission: string | null;
+  digest: string | null;
+  verdict: string | null;
+  evidence: string | null;
+  submissionManifest: string | null;
+  gradedSource: string | null;
+};
+
+class InvalidOutput extends Error {}
+
+function outputLocation(path: string, catalog: string): string {
+  try {
+    const output = directoryLocation(path, { allowMissing: true });
+    if (isWithin(catalog, output)) throw new InvalidOutput("must be outside the pinned catalog.");
+    try {
+      if (readdirSync(output).length !== 0) throw new InvalidOutput("must be new or empty.");
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+    }
+    return output;
+  } catch (error) {
+    if (error instanceof InvalidDirectoryPath) throw new InvalidOutput(error.message);
+    if (["ENOENT", "ENOTDIR", "ELOOP"].includes((error as NodeJS.ErrnoException).code ?? "")) {
+      throw new InvalidOutput("must resolve to a new or empty directory.");
+    }
+    throw error;
+  }
+}
+
+function describe(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
+function selectGrader(mode: RunMode) {
+  if (mode === "fixture") {
+    const path = process.env.SCB_OFFLINE_EVALUATOR;
+    if (!path) throw new Error("Set SCB_OFFLINE_EVALUATOR to a trusted controlled evaluation executable.");
+    return { kind: "fixture", executable: trustedExecutable(path) } as const;
+  }
+  if (mode === "isolated") {
+    const path = process.env.SCB_ISOLATED_GRADER;
+    if (!path) throw new Error("Set SCB_ISOLATED_GRADER to the trusted evaluation and release executable.");
+    return { kind: "isolated", executable: trustedExecutable(path) } as const;
+  }
+  requireOfflineGrader();
+  if (!process.env.SCB_ROOT) throw new Error("Set SCB_ROOT to the provisioned offline checkout.");
+  for (const name of ["SCB_REAL_UV", "SCB_WRITE_GUARD"]) {
+    const path = process.env[name];
+    if (!path || !isAbsolute(path)) throw new Error(`${name} must name an absolute executable.`);
+    trustedExecutable(path);
+  }
+  return { kind: "pinned" } as const;
+}
+
+export async function runOffline(request: RunRequest, mode: RunMode): Promise<Reply> {
+  try {
+    const start = performance.now();
+    const line = readAssemblyLine(request.line);
+    if (line.status === "invalid-input") return { code: 2, text: `scb run: ${line.reason}` };
+    const plan = readRunPlan(process.env.SCBENCH_PROBLEMS_PATH, request.problem);
+    if (!plan.ok) return { code: 2, text: `scb run: ${plan.reason}` };
+    const output = outputLocation(request.output, plan.repo);
+    const grading = selectGrader(mode);
+    const assetPaths = plan.assets.map(({ path }) => path);
+    const launcher = trustedExecutable(join(assemblyLineDirectory, line.launcher), assemblyLineDirectory);
+    const timeoutMs = launcherDeadlineMs(mode);
+
+    mkdirSync(output, { recursive: true, mode: 0o700 });
+    const attempts = join(output, "attempts");
+    mkdirSync(attempts, { mode: 0o700 });
+    const indexPath = join(output, "problem-run.json");
+    const results: CheckpointRecord[] = plan.checkpoints.map((checkpoint) => ({
+      checkpoint, attemptIds: [], implementation: "not_started", evaluation: "not_started",
+      controllerFailure: null, launcherDeadline: null, secondaryFailure: null,
+      purpose: null, verdict: null, evidence: null, submissionManifest: null, gradedSource: null,
+      submission: null, digest: null,
+    }));
+    const index = {
+      version: 1,
+      evidenceKind: grading.kind === "fixture" ? controlledEvidence : "pinned-offline",
+      runId: randomUUID(),
+      revision: catalogRevision,
+      factoryRevision: grading.kind === "isolated" ? process.env.SCB_FACTORY_REVISION ?? null : null,
+      elapsedMs: 0,
+      evaluatorRevision: grading.kind === "fixture" ? null : evaluatorRevision,
+      problem: request.problem,
+      assemblyLine: request.line,
+      launcherSha256: launcher.sha256,
+      launcherDeadlineMs: timeoutMs,
+      launcherDisposalCeilingMs,
+      checkpoints: plan.checkpoints,
+      status: "stopped" as "stopped" | "complete",
+      reason: "Run has not completed." as string | null,
+      results,
+    };
+    writeJson(indexPath, index);
+    const update = () => {
+      index.elapsedMs = Math.round(performance.now() - start);
+      writeJson(indexPath, index, "w");
+    };
+
+    let startingSource: string | null = null;
+    for (const row of results) {
+      const { checkpoint } = row;
+      let stage = "task preparation";
+      let lineFailure: string | null = null;
+      const stop = (reason: string, detail = ""): Reply => {
+        index.reason = reason;
+        update();
+        return { code: 1, text: `scb run: stopped during ${reason}${detail} Evidence: ${indexPath}` };
+      };
+      try {
+        const task = plan.statement(checkpoint);
+        const attempt = mkdtempSync(join(attempts, `${checkpoint}-`));
+        const attemptId = basename(attempt);
+        row.attemptIds.push(attemptId);
+        row.implementation = null;
+        stage = "implementation";
+        update();
+        const result = await launchTask(launcher, attempt, attemptId, task, plan.assets, startingSource, timeoutMs);
+        row.implementation = result.status;
+        if (result.status !== "completed") {
+          lineFailure = `${checkpoint} implementation: ${result.status}: ${result.reason}`;
+        }
+        if (grading.kind === "isolated") {
+          stage = "attempt retention";
+          retainAttempt(attempt, attemptId);
+        }
+        if (lineFailure && (!result.snapshot || grading.kind !== "isolated")) return stop(lineFailure);
+        if (!result.snapshot) throw new Error("Missing implementation snapshot.");
+
+        stage = "submission";
+        const graderRelative = `${checkpoint}/grader`;
+        const grader = join(output, graderRelative);
+        if (grading.kind === "fixture") {
+          mkdirSync(grader, { recursive: true, mode: 0o700 });
+          row.evidence = `${checkpoint}/`;
+          const target = { catalogRevision, problem: request.problem, checkpoint };
+          const source = stageSubmission(grader, target, result.snapshot, assetPaths);
+          row.submissionManifest = `${graderRelative}/submission.json`;
+          stage = "controlled evaluation";
+          row.purpose = "normal";
+          row.evaluation = "failed";
+          evaluateFixture(grading.executable, grader, target, source);
+        } else {
+          const submittedDigest = sourceDigest(result.snapshot);
+          rejectDeclaredAssets(result.snapshot, assetPaths);
+          stage = lineFailure ? "diagnostic grading" : "pinned offline evaluation";
+          row.purpose = lineFailure ? "diagnostic" : "normal";
+          row.evaluation = "failed";
+          mkdirSync(join(output, checkpoint), { mode: 0o700 });
+          row.evidence = `${checkpoint}/`;
+          const number = parseCheckpointNumber(checkpoint.slice("checkpoint_".length));
+          if (number === null) throw new Error(`Invalid catalog checkpoint: ${checkpoint}`);
+          const evaluation = {
+            command: "evaluate" as const, problem: request.problem, checkpoint: number,
+            source: result.snapshot, output: grader,
+          };
+          if (grading.kind === "isolated") {
+            gradeIsolated(grading.executable, evaluation, output);
+          } else {
+            const grade = evaluate(evaluation);
+            if (grade.code !== 0) throw new Error(grade.text);
+          }
+          if (sourceDigest(join(grader, "source")) !== submittedDigest) {
+            throw new Error("The retained graded source does not match the submitted snapshot.");
+          }
+          row.submissionManifest = `${graderRelative}/submission.json`;
+        }
+        row.evaluation = "valid";
+        row.gradedSource = `${graderRelative}/source/`;
+        row.verdict = `${graderRelative}/evaluation.json`;
+        if (grading.kind === "isolated") {
+          stage = "submission archival";
+          archiveSubmission(grader);
+          row.submission = `${graderRelative}/submission.tar`;
+          row.digest = `${graderRelative}/submission.sha256`;
+        }
+        if (lineFailure) return stop(lineFailure, " (diagnostic grade retained).");
+        startingSource = join(grader, "source");
+        update();
+      } catch (error) {
+        const reason = describe(error);
+        const unknownLineOutcome = stage === "implementation" && row.implementation === null;
+        const reconciliation = unknownLineOutcome
+          ? ` External cleanup is not verified. Reconcile run ${index.runId}, attempt ${row.attemptIds.at(-1)}, before dispatching again.`
+          : "";
+        if (unknownLineOutcome) row.controllerFailure = reason;
+        if (error instanceof LauncherDeadlineError) row.launcherDeadline = error.observation;
+        if (lineFailure) {
+          row.secondaryFailure = { stage, reason };
+          return stop(lineFailure, `. Secondary ${stage}: ${reason}.`);
+        }
+        return stop(`${checkpoint} ${stage}: ${reason}${reconciliation}`);
+      }
+    }
+
+    index.status = "complete";
+    index.reason = null;
+    update();
+    const outcome = grading.kind === "fixture"
+      ? "Controlled offline run complete (not SCB grading)."
+      : "Pinned offline grading complete (trusted catalog launcher).";
+    return { code: 0, text: `${outcome} Evidence: ${indexPath}` };
+  } catch (error) {
+    return error instanceof InvalidOutput
+      ? { code: 2, text: `scb run: Invalid --output ${JSON.stringify(request.output)}: ${error.message}` }
+      : { code: 1, text: `scb run: ${describe(error)} See scb run --help.` };
+  }
+}

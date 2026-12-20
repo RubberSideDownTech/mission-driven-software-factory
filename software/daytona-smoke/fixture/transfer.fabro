@@ -1,0 +1,7 @@
+digraph TransferSmoke {
+    graph [goal="Write one fixed public artifact.", on_failure="exit"]
+    start [shape=Mdiamond]
+    transfer [shape=parallelogram, timeout="15s", max_retries=0, script="echo hello > output.txt"]
+    exit [shape=Msquare]
+    start -> transfer -> exit
+}

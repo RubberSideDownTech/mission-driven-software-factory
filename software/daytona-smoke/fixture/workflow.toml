@@ -1,0 +1,26 @@
+_version = 1
+
+[workflow]
+graph = "transfer.fabro"
+
+[run.environment]
+id = "transfer-smoke"
+
+[environments.transfer-smoke]
+provider = "daytona"
+
+[environments.transfer-smoke.network]
+mode = "block"
+
+[environments.transfer-smoke.lifecycle]
+preserve = false
+stop_on_terminal = true
+
+[run.clone]
+enabled = false
+
+[run.run_branch]
+enabled = false
+
+[run.artifacts]
+include = ["output.txt"]

@@ -1,0 +1,273 @@
+import { execFileSync, spawnSync } from "node:child_process";
+import {
+  accessSync, chmodSync, closeSync, constants, copyFileSync, lstatSync,
+  mkdirSync, mkdtempSync, openSync, readFileSync, readdirSync, realpathSync,
+  rmSync, statSync, writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { directoryLocation, isWithin } from "../../scb-analysis/paths.ts";
+import { catalogRevision } from "./problems.ts";
+import type { WorkRequest } from "./request.ts";
+import { prepareGuardedUv } from "./guarded-uv.ts";
+
+export const evaluatorRevision = "de70a479acce7b565d2d0c772f48d7c881c15510";
+const scorerVersion = "0.1.3";
+const scoreOptions = ["check", "--report", "--include-all"];
+type Request = Extract<WorkRequest, { command: "evaluate" }>;
+
+class InvalidInput extends Error {}
+
+function message(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
+function overlaps(a: string, b: string): boolean {
+  return isWithin(a, b) || isWithin(b, a);
+}
+
+function exists(path: string): boolean {
+  try {
+    lstatSync(path);
+    return true;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return false;
+    throw error;
+  }
+}
+
+function requireEmptyOutput(path: string): void {
+  if (exists(path) && (!lstatSync(path).isDirectory() || readdirSync(path).length !== 0)) {
+    throw new InvalidInput(`--output must be new or empty: ${path}`);
+  }
+}
+
+function requestPaths(request: Request) {
+  let source: string;
+  try {
+    source = directoryLocation(request.source);
+    if (!statSync(source).isDirectory()) throw new Error("not a directory");
+    accessSync(source, constants.R_OK | constants.X_OK);
+  } catch (error) {
+    throw new InvalidInput(`Unreadable --source ${request.source}: ${message(error)}`);
+  }
+  let output: string;
+  try {
+    output = directoryLocation(request.output, { allowMissing: true });
+    requireEmptyOutput(output);
+  } catch (error) {
+    throw new InvalidInput(`Invalid --output ${request.output}: ${message(error)}`);
+  }
+  if (overlaps(source, output)) throw new InvalidInput("--output must not overlap --source");
+  return { source, output };
+}
+
+function copyTree(from: string, to: string): void {
+  const directoryMode = lstatSync(from).mode & 0o777;
+  mkdirSync(to, { mode: 0o700 });
+  for (const entry of readdirSync(from)) {
+    const input = join(from, entry);
+    const target = join(to, entry);
+    const stat = lstatSync(input);
+    if (stat.isDirectory()) {
+      copyTree(input, target);
+    } else if (stat.isFile()) {
+      copyFileSync(input, target, constants.COPYFILE_EXCL);
+      chmodSync(target, stat.mode & 0o777);
+    } else {
+      throw new Error(`Cannot snapshot a link or special file: ${input}`);
+    }
+  }
+  chmodSync(to, directoryMode);
+}
+
+function configuredPath(name: string): string {
+  const path = process.env[name];
+  if (!path) throw new Error(`Set ${name} to the provisioned offline checkout`);
+  return realpathSync(path);
+}
+
+type ProcessContext = { cwd: string; env: NodeJS.ProcessEnv };
+
+function query(file: string, args: string[], context: ProcessContext): string {
+  return execFileSync(file, args, { ...context, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+}
+
+function pinnedCheckout(root: string, revision: string, context: ProcessContext) {
+  const git = (...args: string[]) =>
+    query("git", ["-C", root, "-c", `safe.directory=${root}`, "-c", "core.fsmonitor=false", ...args], context);
+  if (git("rev-parse", "--show-toplevel").trim() !== root ||
+      git("rev-parse", "HEAD").trim() !== revision) {
+    throw new Error(`${root} must be the checkout root at ${revision}`);
+  }
+  try {
+    git("diff", "--quiet", "--no-ext-diff", "--no-textconv", "HEAD", "--");
+  } catch {
+    throw new Error(`Could not verify that tracked files at ${root} match ${revision}`);
+  }
+  return git;
+}
+
+function object(value: unknown): Record<string, unknown> | undefined {
+  return typeof value === "object" && value !== null && !Array.isArray(value)
+    ? value as Record<string, unknown>
+    : undefined;
+}
+
+function runLogged(
+  file: string, args: string[], context: ProcessContext, stdout: string, stderr: string,
+) {
+  const out = openSync(stdout, "wx");
+  try {
+    const err = openSync(stderr, "wx");
+    try {
+      return spawnSync(file, args, { ...context, stdio: ["ignore", out, err] });
+    } finally {
+      closeSync(err);
+    }
+  } finally {
+    closeSync(out);
+  }
+}
+
+function preserveReport(from: string, to: string): void {
+  if (exists(from) && lstatSync(from).isFile()) copyFileSync(from, to, constants.COPYFILE_EXCL);
+}
+
+export function validateVerdict(path: string, request: Request): void {
+  const verdict = object(JSON.parse(readFileSync(path, "utf8")));
+  if (verdict?.schema_version !== 1 ||
+      verdict.problem_name !== request.problem || verdict.checkpoint_name !== `checkpoint_${request.checkpoint}` ||
+      verdict.infrastructure_failure !== false ||
+      (verdict.pytest_exit_code !== 0 && verdict.pytest_exit_code !== 1) ||
+      typeof verdict.pytest_collected !== "number" || !Number.isSafeInteger(verdict.pytest_collected) ||
+      verdict.pytest_collected < 1 ||
+      typeof verdict.test_collection_hash !== "string" || !verdict.test_collection_hash ||
+      !object(verdict.tests) || !object(verdict.pass_counts) || !object(verdict.total_counts)) {
+    throw new Error("SCB did not return a completed verdict for the requested target");
+  }
+}
+
+function grade(request: Request, source: string, output: string, work: string, claimed: () => void) {
+  const scb = configuredPath("SCB_ROOT");
+  const catalog = configuredPath("SCBENCH_PROBLEMS_PATH");
+  const scoreVenv = realpathSync(process.env.SCB_CHECK_VENV ?? join(scb, ".venv"));
+  const uvCache = process.env.UV_CACHE_DIR ? realpathSync(process.env.UV_CACHE_DIR) : undefined;
+  for (const root of [scb, catalog, scoreVenv, ...(uvCache ? [uvCache] : [])]) {
+    if (overlaps(root, output)) throw new InvalidInput("--output overlaps the offline runtime");
+  }
+  if (uvCache && overlaps(uvCache, source)) throw new InvalidInput("--source overlaps the uv cache");
+
+  const home = join(work, "home");
+  mkdirSync(home);
+  const env = {
+    HOME: home,
+    PATH: process.env.PATH ?? "/usr/bin:/bin",
+    TMPDIR: work,
+    SCBENCH_PROBLEMS_PATH: catalog,
+    GIT_CONFIG_NOSYSTEM: "1",
+    GIT_CONFIG_GLOBAL: "/dev/null",
+    GIT_OPTIONAL_LOCKS: "0",
+    UV_OFFLINE: "1",
+    UV_PYTHON_DOWNLOADS: "never",
+    PIP_NO_INDEX: "1",
+    ...(uvCache ? { UV_CACHE_DIR: uvCache } : {}),
+  };
+  const context = { cwd: work, env };
+  const catalogGit = pinnedCheckout(catalog, catalogRevision, context);
+  const statement = `${request.problem}/checkpoint_${request.checkpoint}.md`;
+  catalogGit("ls-files", "--error-unmatch", "--", statement);
+  if (!lstatSync(join(catalog, statement)).isFile()) {
+    throw new Error(`Missing pinned checkpoint statement: ${statement}`);
+  }
+  pinnedCheckout(scb, evaluatorRevision, context);
+  if (!Bun.which("uvx")) throw new Error("The offline grader requires uvx on PATH");
+  const evaluator = join(scb, ".venv/bin/slop-code");
+  const scorer = join(scoreVenv, "bin/scb-check");
+  accessSync(evaluator, constants.X_OK);
+  accessSync(scorer, constants.X_OK);
+  const installedVersion = query(join(scoreVenv, "bin/python"), ["-I", "-c",
+    'from importlib.metadata import version; print(version("scb-check"))',
+  ], context).trim();
+  if (installedVersion !== scorerVersion) {
+    throw new Error(`Expected scb-check ${scorerVersion}, found ${installedVersion}`);
+  }
+
+  const snapshot = join(work, "snapshot");
+  const graderInput = join(work, "grader-source");
+  const scorerInput = join(work, "scorer-source");
+  copyTree(source, snapshot);
+  copyTree(snapshot, graderInput);
+  copyTree(snapshot, scorerInput);
+  const guardedUv = prepareGuardedUv(work, snapshot, uvCache);
+  requireEmptyOutput(output);
+  mkdirSync(output, { recursive: true, mode: 0o700 });
+  claimed();
+  copyTree(snapshot, join(output, "source"));
+  writeFileSync(join(output, "submission.json"), JSON.stringify({
+    version: 1, catalogRevision, problem: request.problem,
+    checkpoint: `checkpoint_${request.checkpoint}`, snapshot: "source/",
+  }, null, 2) + "\n", { flag: "wx" });
+  writeFileSync(join(output, "tools.json"), JSON.stringify({
+    evaluatorRevision, environment: "configs/environments/local-py.yaml",
+    scorer: { tool: "scb-check", version: scorerVersion, options: scoreOptions, scope: "source/" },
+  }, null, 2) + "\n", { flag: "wx" });
+
+  const nativeOutput = join(work, "eval");
+  const evaluation = runLogged(evaluator, [
+    "eval-snapshot", graderInput, "-o", nativeOutput, "-p", request.problem,
+    "-c", String(request.checkpoint), "-e", "configs/environments/local-py.yaml",
+  ], { cwd: scb, env: { ...env, PATH: guardedUv.path, BUN_RUNTIME_TRANSPILER_CACHE_PATH: "0" } },
+  join(output, "evaluation.stdout.log"), join(output, "evaluation.stderr.log"));
+  preserveReport(guardedUv.audit, join(output, "uv-guard.jsonl"));
+  guardedUv.verify();
+  const verdict = join(nativeOutput, "evaluation.json");
+  const nativeReports = join(nativeOutput, "evaluation");
+  if (exists(nativeOutput) && lstatSync(nativeOutput).isDirectory()) {
+    if (exists(nativeReports) && lstatSync(nativeReports).isDirectory()) {
+      preserveReport(join(nativeReports, "report.json"), join(output, "report.json"));
+    }
+    preserveReport(verdict, join(output, "evaluation.json"));
+  }
+  if (evaluation.error) throw evaluation.error;
+  if (evaluation.status !== 0) throw new Error(`SCB evaluator stopped (${evaluation.signal ?? evaluation.status})`);
+  validateVerdict(join(output, "evaluation.json"), request);
+  if (!exists(join(output, "report.json"))) throw new Error("SCB did not return the native test report");
+
+  const quality = join(output, "quality.json");
+  const scoring = runLogged(scorer, [...scoreOptions, scorerInput], context, quality, join(output, "quality.stderr.log"));
+  if (scoring.error) throw scoring.error;
+  if (scoring.status !== 0) throw new Error(`SCB quality scorer stopped (${scoring.signal ?? scoring.status})`);
+  if (!object(JSON.parse(readFileSync(quality, "utf8")))) {
+    throw new Error("SCB quality scorer did not return a JSON report");
+  }
+}
+
+export function requireOfflineGrader(): void {
+  if (process.env.SCB_OFFLINE_GRADER !== "1" || typeof process.getuid !== "function" || process.getuid() === 0) {
+    throw new Error("Requires a pre-isolated offline non-root grader (see scb evaluate --help)");
+  }
+}
+
+export function evaluate(request: Request): { code: 0 | 1 | 2; text: string } {
+  const target = `${request.problem}/checkpoint_${request.checkpoint}`;
+  let work: string | undefined;
+  let retained: string | undefined;
+  try {
+    const { source, output } = requestPaths(request);
+    requireOfflineGrader();
+    const tempRoot = realpathSync(tmpdir());
+    if (isWithin(source, tempRoot) || isWithin(output, tempRoot)) {
+      throw new InvalidInput("The grader TMPDIR must be outside --source and --output");
+    }
+    work = mkdtempSync(join(tempRoot, "scb-evaluate-"));
+    grade(request, source, output, work, () => { retained = output; });
+    return { code: 0, text: `Evaluation completed for ${target}. Evidence: ${output}` };
+  } catch (error) {
+    const code = error instanceof InvalidInput ? 2 : 1;
+    const detail = retained ? ` Evidence: ${retained}` : "";
+    return { code, text: `${target}: ${message(error)}.${detail}` };
+  } finally {
+    if (work) rmSync(work, { recursive: true, force: true });
+  }
+}

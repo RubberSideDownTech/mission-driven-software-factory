@@ -1,0 +1,66 @@
+export const analyzeHelp: string = `Usage: scb analyze --run <dir> --output <dir>
+
+Reconstruct a retained SCB experiment from its evidence, whether the run
+completed or stopped. Analysis reads the run without modifying it, launching
+workers or regrading submissions. No credentials or grading tools are needed.
+
+Required arguments:
+  --run <dir>     Retained experiment directory containing problem-run.json.
+                  The index points to the evidence used to reconstruct the run.
+  --output <dir>  New or empty directory outside the retained run. The command
+                  saves report.json here. A path that uses '..' after a
+                  missing directory is rejected.
+
+Example:
+  scb analyze --run ./trial --output ./analysis
+
+Missing arguments, nonempty output, or output resolving inside the run are
+invalid invocations (2). An unreadable run index is an operational failure (1).
+A version 1 index with a run ID is required; unversioned indexes are rejected.
+These errors leave the retained run and any existing output unchanged. A readable
+stopped run can still produce a report when some observations are unavailable.
+
+The command prints the report location. The report identifies the indexed run
+and lists checkpoints in planned order, with selected verdicts and available
+v1 attempt and measurement records. Each checkpoint's verdict observation
+shows the evaluation state and indexed path. A null path means no link was
+recorded. An unselected link is evidence only; a selected link with null data
+has an unavailability reason. Report links to verdicts, measurements,
+and attempt records are relative to the run directory. Links inside a retained
+attempt record, including startingFiles and nativeEvidence.path, are relative
+to the directory containing that record's attempt.json.
+
+Correctness uses selected verdicts to show strict (all categories), isolated
+(excluding Regression) and core (Core only) test counts and pass rates.
+A checkpoint with no tests in a metric does not solve that metric. Diagnostic
+grades are shown separately and do not earn solve credit. A usable v1 verdict
+without a recorded grading purpose has kind "unknown": its counts are shown
+but earn no solve credit. A run's solve percentages use the planned checkpoint count,
+not just observed grades; they are null when no usable normal grades were
+observed. Coverage counts normal, diagnostic and unknown-purpose grades
+separately. A whole problem is solved only when every planned checkpoint earns
+a strict solve. For standalone evaluation, whole-problem status is not applicable.
+For stopped runs, run.reason gives the recorded stop reason. Each checkpoint
+keeps its indexed implementation and evaluation states separate from its
+grade. A partial evaluation is not a verdict and a diagnostic pass does not
+change a stopped run into a completed one. No published scoring policy for
+diagnostics is assumed.
+
+For each indexed attempt, launcherResult inspects its retained result.json.
+Only a valid matching result supplies a launcher outcome. If the result is
+missing, unreadable, malformed or mismatched, or its file path cannot be
+safely resolved within the run, its outcome is null. The indexed stop reason
+and any readable attempt record remain available. Snapshot and
+evidence links in a reported launcher result are relative to its result.json.
+run.elapsedMs is recorded controller time in milliseconds or null. Null or
+unavailable records are not zero measurements. This build does not
+verify submission digests, calculate quality scores or aggregate usage.
+
+--help prints this guidance and exits 0 without reading run evidence,
+starting workers or writing output.
+
+Exit statuses:
+  0  Report written, even if the retained run stopped or tests failed.
+  1  Analysis could not complete.
+  2  Invalid invocation.
+`;

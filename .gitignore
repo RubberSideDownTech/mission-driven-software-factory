@@ -1,0 +1,31 @@
+# Local configuration and tooling
+.env
+.env.*
+!.env.example
+.local-preview/
+node_modules/
+*.pem
+*.key
+*.log
+
+# Raw evidence, transcripts and benchmark inputs
+/notebook/runs/*
+!/notebook/runs/README.md
+/stories/evidence/
+/notebook/evidence/
+.factory-traces/
+**/problem-run.json
+**/evaluation.json
+**/attempt.json
+**/measurement.json
+*.pack
+*.tar
+*.tar.gz
+*.jsonl
+**/submission/
+**/telemetry/
+**/checkpoint-requirements.md
+**/verdict.json
+**/report.json
+**/results.json
+**/*-results.json

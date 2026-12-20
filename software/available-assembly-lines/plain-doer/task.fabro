@@ -1,0 +1,10 @@
+digraph PlainDoer {
+  graph [goal="Implement one supplied task", on_failure="exit", default_fidelity="truncate"]
+  node [max_retries=0]
+  start [shape=Mdiamond]
+  seed [shape=parallelogram, timeout="210s", script="seed=$(printf '%s' '__PLAIN_DOER_SEED__' | base64 -d) && sh -c \"$seed\""]
+  doer [shape=box, timeout="5m", prompt="Read .plain-doer/task.md for the requirements. Implement the task in source/, extending the starting files there if present. Supplied assets are in assets/ at their supplied relative paths; use them as inputs, not as authored source. Inspect and test your own work as needed. Leave the complete authored tree in source/. Do not modify the task or assets or delegate the work."]
+  seal [shape=parallelogram, timeout="30s", script="set -eu; umask 077; test -d source; test ! -L source; out=plain-doer-source.v1; rm -f -- \"$out\"; limit=__PLAIN_DOER_SOURCE_LIMIT_BYTES__; trailer=sealed; trailer_bytes=$((${#trailer} + 1)); (find source -exec sh -eu -c 'for p do if [ -L \"$p\" ]; then exit 1; fi; k=$(printf %s \"$p\" | base64 -w0); if [ -d \"$p\" ]; then printf \"d\\t%s\\n\" \"$k\"; elif [ -f \"$p\" ]; then test \"$(stat -c %h -- \"$p\")\" = 1; printf \"f\\t%s\\t%s\\t\" \"$k\" \"$(stat -c %a -- \"$p\")\"; base64 -w0 -- \"$p\"; printf \"\\n\"; else exit 1; fi; done' sh {} + && printf '%s\\n' \"$trailer\") | head -c \"$((limit + trailer_bytes + 1))\" > \"$out\"; size=$(wc -c < \"$out\"); if [ \"$size\" -gt \"$((limit + trailer_bytes))\" ]; then rm -f -- \"$out\"; echo 'Source artifact exceeds __PLAIN_DOER_SOURCE_LIMIT_MIB__ MiB encoded limit' >&2; exit 1; fi; if [ \"$(tail -c \"$trailer_bytes\" -- \"$out\")\" != \"$trailer\" ]; then rm -f -- \"$out\"; echo 'Cannot encode the complete source tree' >&2; exit 1; fi; truncate -s \"$((size - trailer_bytes))\" -- \"$out\""]
+  exit [shape=Msquare]
+  start -> seed -> doer -> seal -> exit
+}

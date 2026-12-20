@@ -1,0 +1,64 @@
+{
+  "fixture": "Synthetic boundary examples, not observations or a complete run. Each named object is a separate message. The lab prepares the request for the line; only task inputs reach the doer. The submission describes the evaluator boundary, not a required CLI input.",
+  "request": {
+    "version": 1,
+    "attemptId": "a2",
+    "requirements": "input/task.md",
+    "assets": "input/assets/",
+    "startingFiles": "input/source/"
+  },
+  "result": {
+    "version": 1,
+    "attemptId": "a2",
+    "status": "timed_out",
+    "reason": "implementation timeout",
+    "snapshot": "output/source/",
+    "evidence": "output/evidence/"
+  },
+  "attempt": {
+    "attemptId": "a2",
+    "runId": "example-worker-2",
+    "startingFiles": "input/source/",
+    "elapsedMs": 5000,
+    "requested": {"provider": "openai-codex", "model": "gpt-6-sol", "effort": "medium"},
+    "observed": {"provider": "openai-codex", "model": "gpt-6-sol", "effort": null},
+    "billingBasis": "subscription",
+    "chargeUsd": null,
+    "tokens": {"input": 100, "output": 30, "cached": 0, "reasoning": null}
+  },
+  "submission": {
+    "version": 1,
+    "catalogRevision": "9cd9ca3a51c3d3e2a99d2488a25baf73a2204451",
+    "problem": "eve_jump_planner",
+    "checkpoint": "checkpoint_2",
+    "snapshot": "output/source/"
+  },
+  "measurement": {
+    "checkpoint": "checkpoint_2",
+    "graderAttempts": [{"runId": "example-grader-2", "elapsedMs": 1023, "tokens": null, "chargeUsd": null}],
+    "quality": {
+      "tool": "scb-check",
+      "version": "0.1.3",
+      "options": ["check", "--report", "--include-all"],
+      "scope": "graded source tree",
+      "report": "checkpoint_2/grader/quality.json"
+    }
+  },
+  "run": {
+    "version": 1,
+    "runId": "example-only",
+    "elapsedMs": null,
+    "factoryRevision": "example-factory",
+    "evaluatorRevision": "de70a479acce7b565d2d0c772f48d7c881c15510",
+    "revision": "9cd9ca3a51c3d3e2a99d2488a25baf73a2204451",
+    "problem": "eve_jump_planner",
+    "checkpoints": ["checkpoint_1", "checkpoint_2", "checkpoint_3"],
+    "status": "stopped",
+    "reason": "implementation timeout",
+    "results": [
+      {"checkpoint": "checkpoint_1", "attemptIds": ["a1"], "implementation": "completed", "evaluation": "valid", "purpose": "normal", "submission": "checkpoint_1/grader/submission.tar", "digest": "checkpoint_1/grader/submission.sha256", "verdict": "checkpoint_1/grader/evaluation.json", "evidence": "checkpoint_1/"},
+      {"checkpoint": "checkpoint_2", "attemptIds": ["a2"], "implementation": "timed_out", "evaluation": "valid", "purpose": "diagnostic", "submission": "checkpoint_2/grader/submission.tar", "digest": "checkpoint_2/grader/submission.sha256", "verdict": "checkpoint_2/grader/evaluation.json", "evidence": "checkpoint_2/"},
+      {"checkpoint": "checkpoint_3", "attemptIds": [], "implementation": "not_started", "evaluation": "not_started", "purpose": null, "submission": null, "digest": null, "verdict": null, "evidence": null}
+    ]
+  }
+}
