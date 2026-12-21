@@ -1,4 +1,6 @@
-import { spawnSync } from "node:child_process";
+import { once } from "node:events";
+import { buffer } from "node:stream/consumers";
+import { spawn, spawnSync } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
 import {
   accessSync, appendFileSync, closeSync, constants, cpSync, existsSync, mkdirSync, mkdtempSync,
@@ -71,11 +73,11 @@ exec ${[process.execPath, import.meta.path, "forward", configPath].map(shellWord
 `, { flag: "wx", mode: 0o700 });
 
   const originalPath = process.env.PATH ?? "/usr/bin:/bin";
-  const preflight = invokeGuard(config, configPath, [], {
+  const preflight = invokeGuard(guardCommand(config, configPath, [], {
     PATH: originalPath,
     GIT_CONFIG_NOSYSTEM: "1",
     GIT_CONFIG_GLOBAL: "/dev/null",
-  }, work);
+  }, work));
   if (preflight.receipt?.status !== 0) {
     throw new Error(`The offline uv write guard did not pass preflight: ${preflight.stderr.toString().trim()}`);
   }
@@ -86,13 +88,14 @@ exec ${[process.execPath, import.meta.path, "forward", configPath].map(shellWord
   };
 }
 
-function invokeGuard(
+function guardCommand(
   config: GuardConfig, configPath: string, args: string[], env: NodeJS.ProcessEnv, cwd: string,
 ) {
-  const result = spawnSync(config.guard, [
+  const command = [
     config.scratch, process.execPath, import.meta.path, "inside", configPath, ...args,
-  ], {
-    cwd,
+  ];
+  return {
+    file: config.guard, command, cwd,
     env: {
       ...env,
       HOME: join(config.scratch, "home"),
@@ -103,6 +106,12 @@ function invokeGuard(
       PIP_NO_INDEX: "1",
       BUN_RUNTIME_TRANSPILER_CACHE_PATH: "0",
     },
+  };
+}
+
+function invokeGuard({ file, command, cwd, env }: ReturnType<typeof guardCommand>) {
+  const result = spawnSync(file, command, {
+    cwd, env,
     stdio: ["ignore", "pipe", "pipe"],
     maxBuffer,
   });
@@ -138,7 +147,32 @@ function projectDirectory(config: GuardConfig, configPath: string, parentCwd: st
   return projectWithoutSetup;
 }
 
-function forward(config: GuardConfig, configPath: string, args: string[]): number {
+async function waitWithSignals(child: ReturnType<typeof spawn>) {
+  const interrupt = () => child.kill("SIGINT");
+  const terminate = () => child.kill("SIGTERM");
+  process.on("SIGINT", interrupt);
+  process.on("SIGTERM", terminate);
+  try {
+    await once(child, "exit");
+    return child.exitCode;
+  } finally {
+    process.off("SIGINT", interrupt);
+    process.off("SIGTERM", terminate);
+  }
+}
+
+async function streamSubmission({ file, command, cwd, env }: ReturnType<typeof guardCommand>) {
+  const guard = spawn(file, command, {
+    cwd, env, stdio: ["inherit", "inherit", "inherit", "pipe"],
+  });
+  const receipt = guard.stdio[3];
+  if (!receipt || !("readable" in receipt)) throw new Error("Missing guard receipt pipe");
+  const [status, confirmation] = await Promise.all([waitWithSignals(guard), buffer(receipt)]);
+  const checked = readGuardReceipt(confirmation, status);
+  return { receipt: checked?.stdout.length === 0 ? checked : null, stderr: Buffer.alloc(0) };
+}
+
+async function forward(config: GuardConfig, configPath: string, args: string[]) {
   const record = (entry: AuditEntry) => appendFileSync(config.audit, `${JSON.stringify(entry)}\n`);
   const id = randomUUID();
   const phase = phaseFor(args);
@@ -147,10 +181,11 @@ function forward(config: GuardConfig, configPath: string, args: string[]): numbe
   const parentCwd = process.cwd();
   const cwd = phase === "metrics" ? parentCwd : projectDirectory(config, configPath, parentCwd, args[0]);
 
-  const { receipt, stderr } = invokeGuard(config, configPath, args, {
+  const command = guardCommand(config, configPath, args, {
     ...process.env,
     PATH: process.env.PATH?.split(delimiter).slice(1).join(delimiter),
   }, cwd);
+  const { receipt, stderr } = phase === "submission" ? await streamSubmission(command) : invokeGuard(command);
   writeSync(2, stderr);
   if (!receipt) {
     writeSync(2, "The offline uv write guard did not confirm protected execution\n");
@@ -177,7 +212,7 @@ function requireDenied(path: string, flags: string): void {
   throw new Error(`The uv write guard allowed a protected canary write: ${path}`);
 }
 
-function inside(config: GuardConfig, args: string[]): number {
+async function inside(config: GuardConfig, args: string[]) {
   writeFileSync(join(config.scratch, "tmp", randomUUID()), "scratch write allowed\n", { flag: "wx" });
   for (const directory of config.canaries) {
     requireDenied(join(directory, "existing"), "r+");
@@ -186,6 +221,14 @@ function inside(config: GuardConfig, args: string[]): number {
   if (args.length === 0) {
     writeSync(1, guardReceipt(0));
     return 0;
+  }
+  if (phaseFor(args) === "submission") {
+    const uv = spawn(config.uv, args, { stdio: "inherit" });
+    const code = await waitWithSignals(uv);
+    const status = code ?? (uv.signalCode === "SIGINT" ? 130 : uv.signalCode === "SIGTERM" ? 143 : null);
+    if (status === null) throw new Error(`Real uv stopped (${uv.signalCode})`);
+    writeSync(3, guardReceipt(status));
+    return status;
   }
   const result = spawnSync(config.uv, args, { stdio: ["ignore", "pipe", "pipe"], maxBuffer });
   if (result.stderr) writeSync(2, result.stderr);
@@ -224,7 +267,7 @@ if (import.meta.main) {
     const [mode, configPath, ...args] = process.argv.slice(2);
     const config = JSON.parse(readFileSync(configPath, "utf8")) as GuardConfig;
     if (mode !== "inside" && mode !== "forward") throw new Error("Invalid guarded uv invocation");
-    process.exitCode = mode === "inside" ? inside(config, args) : forward(config, configPath, args);
+    process.exitCode = mode === "inside" ? await inside(config, args) : await forward(config, configPath, args);
   } catch (error) {
     writeSync(2, `${error instanceof Error ? error.message : String(error)}\n`);
     process.exitCode = 120;
