@@ -26,6 +26,9 @@
     "--env-file",
     "${localWorkspaceFolder}/.env"
   ],
+  "remoteEnv": {
+    "PATH": "${containerEnv:PATH}:${containerWorkspaceFolder}/software/scb-problem"
+  },
   "containerEnv": {
     "FABRO_SERVER": "http://localhost:3000",
     "PI_CODING_AGENT_SESSION_DIR": "/home/vscode/.factory-traces/pi"

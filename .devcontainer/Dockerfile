@@ -1,4 +1,6 @@
 FROM mcr.microsoft.com/devcontainers/base:noble
+RUN apt-get update && apt-get install -y --no-install-recommends gcc libc6-dev linux-libc-dev libseccomp2 \
+    && rm -rf /var/lib/apt/lists/*
 COPY install-gitleaks.sh /tmp/
 RUN sh /tmp/install-gitleaks.sh /usr/local/bin && rm /tmp/install-gitleaks.sh
 RUN set -eu; version=1.4.5; case "$(dpkg --print-architecture)" in \

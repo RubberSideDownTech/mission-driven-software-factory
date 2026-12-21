@@ -20,6 +20,32 @@ const outputInput =
 const inertHelp = "Help needs no credentials and starts no work.";
 
 const commands = new Map<string, { summary: string; help: string }>([
+  ["doctor", {
+    summary: "Check live cfgpipe prerequisites without starting a doer.",
+    help: `Usage: scb doctor
+
+Check the isolated cfgpipe / plain-doer setup before spending worker time.
+No arguments. Example: scb doctor
+Only run in an authorized environment with trusted tools and grader.
+Set SCBENCH_PROBLEMS_PATH as in scb problems --help, SCB_RUN_MODE=isolated
+and SCB_ISOLATED_GRADER to the absolute trusted executable in scb run --help.
+Supply the pinned Fabro client and configured server on the launcher's PATH
+with a fresh HOME. From the repository root see:
+  software/available-assembly-lines/plain-doer/launch --help
+Use a writable TMPDIR
+outside Git worktrees (default: system temporary directory).
+
+Reads the pinned plan, checks Fabro version and workflow preflight, and
+runs one real isolated grade and score of a temporary synthetic Python
+non-solution at checkpoint 1. The grader can consume resources even if
+other checks fail. No doer or model call. Temporary probes are removed.
+Prints each result and follow-up checks. Does not certify isolation,
+billing controls, remote registration, credentials or later checkpoints.
+
+${inertHelp}
+Exit status: 0 for help or all probes passing, 1 for setup or probe
+failure, 2 for unexpected arguments.`,
+  }],
   ["problems", {
     summary: "List supported problems and checkpoint counts.",
     help: `Usage: scb problems
@@ -178,6 +204,7 @@ ${outputInput}
 
 ${lineChoices}
 
+For live cfgpipe with plain-doer, first run scb doctor (see scb doctor --help).
 For a controller outside the grading sandbox, set SCB_RUN_MODE=isolated,
 SCBENCH_PROBLEMS_PATH as in scb problems --help, and SCB_ISOLATED_GRADER to
 an absolute trusted executable. It receives the scb evaluate arguments
@@ -321,6 +348,7 @@ type Reply = { code: 0 | 1 | 2; text: string };
 
 type Invocation =
   | Reply
+  | { operation: "doctor" }
   | { operation: "listProblems" }
   | { operation: "preflight"; request: Exclude<WorkRequest, { command: "evaluate" }> }
   | { operation: "evaluate"; request: Extract<WorkRequest, { command: "evaluate" }> }
@@ -340,6 +368,11 @@ export function describeInvocation(args: readonly string[]): Invocation {
   }
   if (rest.includes("--help")) {
     return { code: 0, text: command.help };
+  }
+  if (name === "doctor") {
+    return rest.length === 0
+      ? { operation: "doctor" }
+      : { code: 2, text: "scb doctor takes no arguments. See scb doctor --help." };
   }
   if (name === "problems") {
     return rest.length === 0
@@ -410,6 +443,10 @@ export function dispatchInvocation(args: readonly string[]): Reply | Promise<Rep
   const invocation = describeInvocation(args);
   if (!("operation" in invocation)) return invocation;
   switch (invocation.operation) {
+    case "doctor": {
+      const { doctor }: typeof import("./doctor.ts") = require("./doctor.ts");
+      return doctor();
+    }
     case "listProblems":
       return listLocalCatalog();
     case "preflight": {

@@ -60,6 +60,12 @@ function describe(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
+export function isolatedGrader() {
+  const path = process.env.SCB_ISOLATED_GRADER;
+  if (!path) throw new Error("Set SCB_ISOLATED_GRADER to the trusted evaluation and release executable.");
+  return trustedExecutable(path);
+}
+
 function selectGrader(mode: RunMode) {
   if (mode === "fixture") {
     const path = process.env.SCB_OFFLINE_EVALUATOR;
@@ -67,9 +73,7 @@ function selectGrader(mode: RunMode) {
     return { kind: "fixture", executable: trustedExecutable(path) } as const;
   }
   if (mode === "isolated") {
-    const path = process.env.SCB_ISOLATED_GRADER;
-    if (!path) throw new Error("Set SCB_ISOLATED_GRADER to the trusted evaluation and release executable.");
-    return { kind: "isolated", executable: trustedExecutable(path) } as const;
+    return { kind: "isolated", executable: isolatedGrader() } as const;
   }
   requireOfflineGrader();
   if (!process.env.SCB_ROOT) throw new Error("Set SCB_ROOT to the provisioned offline checkout.");
