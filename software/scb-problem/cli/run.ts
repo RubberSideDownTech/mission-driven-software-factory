@@ -13,7 +13,7 @@ import {
   stageSubmission, trustedExecutable, writeJson,
 } from "./run-handoffs.ts";
 import { evaluate, evaluatorRevision, requireOfflineGrader } from "./evaluate.ts";
-import { archiveSubmission, gradeIsolated, retainAttempt } from "./isolated-grade.ts";
+import { archiveSubmission, gradeIsolated, recordFabroRelease, retainAttempt } from "./isolated-grade.ts";
 import { sourceDigest } from "./source-tree.ts";
 
 type RunRequest = Extract<WorkRequest, { command: "run" }>;
@@ -60,6 +60,17 @@ function describe(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
+export function isolatedGrader() {
+  const path = process.env.SCB_ISOLATED_GRADER;
+  if (!path) throw new Error("Set SCB_ISOLATED_GRADER to the trusted evaluation and release executable.");
+  const executable = trustedExecutable(path);
+  if (executable.path === join(import.meta.dir, "../fabro-grade/grade.ts")) {
+    const { checkRuntime }: typeof import("../fabro-grade/setup.ts") = require("../fabro-grade/setup.ts");
+    checkRuntime();
+  }
+  return executable;
+}
+
 function selectGrader(mode: RunMode) {
   if (mode === "fixture") {
     const path = process.env.SCB_OFFLINE_EVALUATOR;
@@ -67,9 +78,7 @@ function selectGrader(mode: RunMode) {
     return { kind: "fixture", executable: trustedExecutable(path) } as const;
   }
   if (mode === "isolated") {
-    const path = process.env.SCB_ISOLATED_GRADER;
-    if (!path) throw new Error("Set SCB_ISOLATED_GRADER to the trusted evaluation and release executable.");
-    return { kind: "isolated", executable: trustedExecutable(path) } as const;
+    return { kind: "isolated", executable: isolatedGrader() } as const;
   }
   requireOfflineGrader();
   if (!process.env.SCB_ROOT) throw new Error("Set SCB_ROOT to the provisioned offline checkout.");
@@ -128,6 +137,8 @@ export async function runOffline(request: RunRequest, mode: RunMode): Promise<Re
       writeJson(indexPath, index, "w");
     };
 
+    const disposed = new Set<string>();
+    const fabroLab = process.env.SCB_FABRO_DISPOSE === "1";
     let startingSource: string | null = null;
     for (const row of results) {
       const { checkpoint } = row;
@@ -154,6 +165,10 @@ export async function runOffline(request: RunRequest, mode: RunMode): Promise<Re
         if (grading.kind === "isolated") {
           stage = "attempt retention";
           retainAttempt(attempt, attemptId);
+          if (fabroLab) {
+            stage = "doer disposal unconfirmed; reconcile the attempt before retrying";
+            recordFabroRelease(result.evidence, disposed, "doer");
+          }
         }
         if (lineFailure && (!result.snapshot || grading.kind !== "isolated")) return stop(lineFailure);
         if (!result.snapshot) throw new Error("Missing implementation snapshot.");
@@ -186,13 +201,14 @@ export async function runOffline(request: RunRequest, mode: RunMode): Promise<Re
             source: result.snapshot, output: grader,
           };
           if (grading.kind === "isolated") {
-            gradeIsolated(grading.executable, evaluation, output);
+            update();
+            gradeIsolated(grading.executable, evaluation, output, submittedDigest, fabroLab ? disposed : undefined);
           } else {
             const grade = evaluate(evaluation);
             if (grade.code !== 0) throw new Error(grade.text);
-          }
-          if (sourceDigest(join(grader, "source")) !== submittedDigest) {
-            throw new Error("The retained graded source does not match the submitted snapshot.");
+            if (sourceDigest(join(grader, "source")) !== submittedDigest) {
+              throw new Error("The retained graded source does not match the submitted snapshot.");
+            }
           }
           row.submissionManifest = `${graderRelative}/submission.json`;
         }

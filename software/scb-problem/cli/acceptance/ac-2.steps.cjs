@@ -231,7 +231,7 @@ Then("{string} contains completed grading and scoring for checkpoint {int} with 
       env: {
         HOME: replayHome,
         TMPDIR: replay,
-        PATH: this.ac2Env.PATH,
+        PATH: join(this.ac2Env.SCB_CHECK_VENV, "bin") + ":" + this.ac2Env.PATH,
         SCBENCH_PROBLEMS_PATH: this.ac2Env.SCBENCH_PROBLEMS_PATH,
         GIT_CONFIG_NOSYSTEM: "1",
         GIT_CONFIG_GLOBAL: "/dev/null",

@@ -62,15 +62,18 @@ export async function superviseLauncher(
   };
 }
 
+export function launcherEnvironment(scratch: string) {
+  return {
+    HOME: scratch, TMPDIR: scratch, PATH: process.env.PATH ?? "/usr/bin:/bin",
+    ...(process.env.SCB_FABRO_DISPOSE === "1" ? { SCB_FABRO_DISPOSE: "1" } : {}),
+  };
+}
+
 export async function runLauncher(file: string, directory: string, timeoutMs: number): Promise<LauncherObservation> {
   const scratch = mkdtempSync(join(tmpdir(), "scb-launch-"));
   const child = spawn(file, [directory], {
     cwd: directory,
-    env: {
-      HOME: scratch,
-      TMPDIR: scratch,
-      PATH: process.env.PATH ?? "/usr/bin:/bin",
-    },
+    env: launcherEnvironment(scratch),
     stdio: "ignore",
   });
   const exited = new Promise<LauncherExit>((resolve) => {

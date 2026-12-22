@@ -60,7 +60,7 @@ function preparePreflightCli(world) {
   cpSync(launcher, join(problem, "scb"));
   cpSync(resolve(__dirname, "../../package.json"), join(problem, "package.json"));
   cpSync(resolve(__dirname, ".."), join(problem, "cli"), { recursive: true });
-  for (const file of ["help.ts", "paths.ts"]) {
+  for (const file of ["help.ts", "paths.ts", "quality.ts"]) {
     cpSync(resolve(__dirname, "../../../scb-analysis", file), join(software, "scb-analysis", file));
   }
   symlinkSync(dirname(require.resolve("yaml/package.json")), join(problem, "node_modules", "yaml"), "dir");

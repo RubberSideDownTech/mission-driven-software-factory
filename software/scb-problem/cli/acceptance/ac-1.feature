@@ -10,6 +10,7 @@ Feature: Discover the laboratory commands (laboratory AC-1)
     Then help exits successfully without starting work or writing files
     And the command list explains these choices:
       | command   | purpose                                                            |
+      | doctor    | Check live cfgpipe prerequisites without starting a doer.           |
       | problems  | List supported problems and checkpoint counts.                       |
       | implement | Produce one implementation with a selected assembly line.           |
       | evaluate  | Grade supplied source against one checkpoint.                        |
