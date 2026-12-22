@@ -1,6 +1,17 @@
+FROM --platform=linux/amd64 ubuntu:24.04 AS offline
+RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+    ca-certificates curl git gcc libc6-dev linux-libc-dev unzip xz-utils
+COPY offline/fetch /usr/local/bin/fetch-pin
+COPY offline/ /tmp/bootstrap/
+WORKDIR /opt/scb-lab
+RUN bash /tmp/bootstrap/provision
+RUN bash /tmp/bootstrap/seal
+
 FROM mcr.microsoft.com/devcontainers/base:noble
-RUN apt-get update && apt-get install -y --no-install-recommends gcc libc6-dev linux-libc-dev libseccomp2 \
-    && rm -rf /var/lib/apt/lists/*
+COPY --from=offline /opt/grade.tar.xz /opt/grade.sha256 /opt/grade.kib /opt/
+COPY --from=offline /opt/scb-lab/problems /opt/problems
+COPY scb /opt/scb-cli/scb
+COPY fabro /opt/scb-client/fabro
 COPY install-gitleaks.sh /tmp/
 RUN sh /tmp/install-gitleaks.sh /usr/local/bin && rm /tmp/install-gitleaks.sh
 RUN set -eu; version=1.4.5; case "$(dpkg --print-architecture)" in \

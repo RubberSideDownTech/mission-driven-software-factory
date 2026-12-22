@@ -27,7 +27,14 @@ const commands = new Map<string, { summary: string; help: string }>([
 Check the isolated cfgpipe / plain-doer setup before spending worker time.
 No arguments. Example: scb doctor
 Only run in an authorized environment with trusted tools and grader.
-Set SCBENCH_PROBLEMS_PATH as in scb problems --help, SCB_RUN_MODE=isolated
+The devcontainer terminal command supplies the catalog and isolated grader.
+It uses Fabro for two registered, network-blocked Daytona environments:
+plain-doer and scb-grader. Doctor itself starts a billable script-only
+grading worker, installs offline tools at startup and checks its removal.
+No separate Daytona credential or model call is required.
+For deployment requirements see software/scb-problem/fabro-grade/deployment.md.
+
+For other deployments set SCBENCH_PROBLEMS_PATH as in scb problems --help, SCB_RUN_MODE=isolated
 and SCB_ISOLATED_GRADER to the absolute trusted executable in scb run --help.
 Supply the pinned Fabro client and configured server on the launcher's PATH
 with a fresh HOME. From the repository root see:
@@ -145,6 +152,9 @@ Supply a stable tree of directories and regular files. An empty tree is
 allowed; links inside the tree and special files cannot be snapshotted.
 Output must not overlap the source.
 
+The devcontainer scb command starts a billable Daytona grader via Fabro;
+see scb doctor --help. It does not run submissions on the controller.
+For direct use within a provisioned grading sandbox:
 Only grade trusted submissions in a pre-isolated, offline, disposable non-root
 grader without credentials and with operator-enforced limits. Set
 SCB_OFFLINE_GRADER=1 to acknowledge that setup; this does not create isolation.
@@ -205,6 +215,18 @@ ${outputInput}
 ${lineChoices}
 
 For live cfgpipe with plain-doer, first run scb doctor (see scb doctor --help).
+Devcontainer example (use a private directory outside the checkout):
+  scb run --problem cfgpipe --assembly-line plain-doer --output ./trial
+  scb analyze --run ./trial --output ./analysis
+
+The devcontainer scb command selects isolated mode. Each implementation and
+grade is a separate billable Daytona run through Fabro. Graders install
+verified offline dependencies at startup. Source and result transfers are
+limited to 96 MiB each including base64 and JSON overhead. For each new
+terminal run, the lab dumps private Fabro records under ~/.factory-traces/scb/
+and requests non-forced Fabro removal, including provider cleanup. See
+fabro-release.json in the attempt evidence and grader directories. A missing
+receipt is not proof of cleanup. Reconcile worker status before retrying.
 For a controller outside the grading sandbox, set SCB_RUN_MODE=isolated,
 SCBENCH_PROBLEMS_PATH as in scb problems --help, and SCB_ISOLATED_GRADER to
 an absolute trusted executable. It receives the scb evaluate arguments
@@ -434,6 +456,17 @@ async function performWork(request: WorkRequest): Promise<Reply> {
   }
   if (request.command === "evaluate") {
     const { evaluate }: typeof import("./evaluate.ts") = require("./evaluate.ts");
+    if (process.env.SCB_RUN_MODE === "isolated" && process.env.SCB_FABRO_DISPOSE === "1") {
+      const { invokeGrader }: typeof import("./isolated-grade.ts") = require("./isolated-grade.ts");
+      const { isolatedGrader }: typeof import("./run.ts") = require("./run.ts");
+      const { sourceDigest }: typeof import("./source-tree.ts") = require("./source-tree.ts");
+      return evaluate(request, target => {
+        const executable = isolatedGrader();
+        const submitted = sourceDigest(target.source);
+        invokeGrader(executable, target, process.cwd());
+        if (submitted !== sourceDigest(target.output + "/source")) throw new Error("Graded source mismatch");
+      });
+    }
     return evaluate(request);
   }
   return { code: 1, text: `${command}: request validated, but execution is not available in this build. See ${command} --help.` };

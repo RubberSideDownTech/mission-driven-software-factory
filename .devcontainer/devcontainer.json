@@ -27,7 +27,8 @@
     "${localWorkspaceFolder}/.env"
   ],
   "remoteEnv": {
-    "PATH": "${containerEnv:PATH}:${containerWorkspaceFolder}/software/scb-problem"
+    "SCB_FACTORY_ROOT": "${containerWorkspaceFolder}",
+    "PATH": "/opt/scb-cli:${containerEnv:PATH}"
   },
   "containerEnv": {
     "FABRO_SERVER": "http://localhost:3000",

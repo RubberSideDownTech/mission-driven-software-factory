@@ -63,7 +63,12 @@ function describe(error: unknown): string {
 export function isolatedGrader() {
   const path = process.env.SCB_ISOLATED_GRADER;
   if (!path) throw new Error("Set SCB_ISOLATED_GRADER to the trusted evaluation and release executable.");
-  return trustedExecutable(path);
+  const executable = trustedExecutable(path);
+  if (process.env.SCB_FABRO_DISPOSE === "1") {
+    const { checkRuntime }: typeof import("../fabro-grade/setup.ts") = require("../fabro-grade/setup.ts");
+    checkRuntime();
+  }
+  return executable;
 }
 
 function selectGrader(mode: RunMode) {

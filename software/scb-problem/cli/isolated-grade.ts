@@ -45,8 +45,8 @@ export function retainAttempt(root: string, id: string) {
 
 type Evaluation = Extract<WorkRequest, { command: "evaluate" }>;
 
-export function gradeIsolated(
-  executable: ReturnType<typeof trustedExecutable>, request: Evaluation, runRoot: string,
+export function invokeGrader(
+  executable: ReturnType<typeof trustedExecutable>, request: Evaluation, cwd: string,
 ) {
   verifyExecutable(executable, "Isolated grader");
   const { source, output, problem, checkpoint } = request;
@@ -56,7 +56,7 @@ export function gradeIsolated(
     "evaluate", "--problem", problem, "--checkpoint", String(checkpoint),
     "--source", source, "--output", output,
   ], {
-    cwd: runRoot, env: { PATH: process.env.PATH }, timeout: 720_000, killSignal: "SIGKILL",
+    cwd, env: { PATH: process.env.PATH }, timeout: 720_000, killSignal: "SIGKILL",
     stdio: ["ignore", "ignore", "inherit"],
   });
   const elapsedMs = Math.round(performance.now() - start);
@@ -75,10 +75,17 @@ export function gradeIsolated(
   }
   readObject(file("report.json"));
   readObject(file("quality.json"));
-  writeJson(join(output, "../measurement.json"), {
-    checkpoint: submission.checkpoint,
+  return { runId, elapsedMs, checkpoint: submission.checkpoint, scorer: tools.scorer, quality: file("quality.json") };
+}
+
+export function gradeIsolated(
+  executable: ReturnType<typeof trustedExecutable>, request: Evaluation, runRoot: string,
+) {
+  const { runId, elapsedMs, checkpoint, scorer, quality } = invokeGrader(executable, request, runRoot);
+  writeJson(join(request.output, "../measurement.json"), {
+    checkpoint,
     graderAttempts: [{ runId, elapsedMs, tokens: null, chargeUsd: null }],
-    quality: { ...tools.scorer, scope: "graded source tree", report: relative(runRoot, file("quality.json")) },
+    quality: { ...scorer, scope: "graded source tree", report: relative(runRoot, quality) },
   });
 }
 

@@ -10,7 +10,7 @@ import { RequestError, type TaskRequest } from "./request";
 
 const chunkSize = 1024 * 1024;
 
-class Transfer {
+export class Transfer {
   readonly #remote = `/tmp/plain-doer-${randomBytes(16).toString("hex")}`;
 
   private constructor(
@@ -37,7 +37,6 @@ class Transfer {
   }
 }
 
-export type { Transfer };
 
 function copyFile(from: string, to: string): void {
   const stat = regularFile(from);

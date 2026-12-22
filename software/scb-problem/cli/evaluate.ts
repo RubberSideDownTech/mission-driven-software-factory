@@ -249,12 +249,16 @@ export function requireOfflineGrader(): void {
   }
 }
 
-export function evaluate(request: Request): { code: 0 | 1 | 2; text: string } {
+export function evaluate(request: Request, isolated?: (request: Request) => void): { code: 0 | 1 | 2; text: string } {
   const target = `${request.problem}/checkpoint_${request.checkpoint}`;
   let work: string | undefined;
   let retained: string | undefined;
   try {
     const { source, output } = requestPaths(request);
+    if (isolated) {
+      isolated({ ...request, source, output });
+      return { code: 0, text: `Evaluation completed for ${target}. Evidence: ${output}` };
+    }
     requireOfflineGrader();
     const tempRoot = realpathSync(tmpdir());
     if (isWithin(source, tempRoot) || isWithin(output, tempRoot)) {

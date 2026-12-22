@@ -1,0 +1,32 @@
+#!/bin/bash
+set -euo pipefail
+umask 022
+base=$(pwd)
+inputs=$(dirname "$(realpath "$0")")
+case "$(uname -m)" in
+  aarch64) sum=f8e23ec786b18660ade6b033b6191b7e9c283c872eeb8c4531d56a873decf160 ;;
+  x86_64) sum=c2def3db178ade63933fa15ffc96e882c196ce53e06173dcee05b36c5f6f68f5 ;;
+  *) exit 1 ;;
+esac
+fetch-pin "$base/scb" SprocketLab/slop-code-bench de70a479acce7b565d2d0c772f48d7c881c15510
+mkdir bin
+curl -fsSL --retry 3 "https://github.com/astral-sh/uv/releases/download/0.9.18/uv-$(uname -m)-unknown-linux-gnu.tar.gz" -o uv.tar.gz
+echo "$sum  uv.tar.gz" | sha256sum -c -
+tar xzf uv.tar.gz --strip-components=1 -C bin
+rm uv.tar.gz
+export UV_HTTP_TIMEOUT=180 UV_CONCURRENT_DOWNLOADS=4 PATH="$base/bin:$PATH" UV_NATIVE_TLS=1 UV_PYTHON_INSTALL_DIR="$base/interpreters" UV_LINK_MODE=copy
+(cd scb && uv sync --locked --no-dev --python 3.12.12)
+ln -s "$(dirname "$(dirname "$(uv python find --managed-python 3.12.12)")")" python
+uv venv --python 3.12.12 check
+grep -v '^pyyaml==6.0.5$' "$inputs/versions" >constraints.txt
+export UV_CACHE_DIR="$base/seed"
+uv pip install --python check/bin/python -c constraints.txt scb-check==0.1.3
+packages=$(mktemp -d)
+uv pip install --python check/bin/python --target "$packages/tests" -c constraints.txt pytest pytest-json-ctrf pytest-json-report pytest-timeout jsonschema deepdiff tomli tomli-w watchdog requests
+uv pip install --python check/bin/python --target "$packages/yaml" pyyaml==6.0.5
+rm -rf "$packages"
+find seed -type l -lname "$base/seed/*" -exec sh -ec '
+  for link do
+    ln -srfT "$(readlink "$link")" "$link"
+  done' sh {} +
+chmod -R a+rX "$base"
