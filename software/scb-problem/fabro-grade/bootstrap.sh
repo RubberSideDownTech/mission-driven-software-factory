@@ -27,6 +27,7 @@ tar -xf "$inbox/package.tar" -C "$inbox" --no-same-owner
 rm "$inbox/package.tar"
 printf '%s  %s\n' "$runtime" "$inbox/grade.tar.xz" | sha256sum -c -
 tar -xJpf "$inbox/grade.tar.xz" -C /opt --no-same-owner
+chmod 644 /opt/scb-lab/scb/.git/index /opt/scb-lab/problems/.git/index
 if ! test -x /opt/scb-lab/guard; then
   gcc -Wall -Werror -O2 /opt/scb-lab/guard.c -o /opt/scb-lab/guard
   chmod 755 /opt/scb-lab/guard
