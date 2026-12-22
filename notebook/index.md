@@ -4,7 +4,7 @@ We want to help mission teams learn whether software improves outcomes for peopl
 
 Start with [the SCB laboratory](../software/scb-problem/README.md) and [one doer](../software/available-assembly-lines/plain-doer/README.md). The [first experiment](experiments/commission-scb-lab.md) checks whether a fresh analyst can reconstruct a trial before we publish a baseline.
 
-**Next decision:** Can the operator use the report to choose what to do next? Start with the [operator walkthrough](entries/2026-12-19-steel-thread.md).
+**Next decision:** Can we trust the report after a clean rebuild? Start with the [SCB commissioning handoff](entries/2026-12-22-scb-commissioning.md) and the [operator walkthrough](entries/2026-12-19-steel-thread.md).
 
 ## What we learned before publication
 
