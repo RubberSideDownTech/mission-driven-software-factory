@@ -13,7 +13,7 @@ import {
   stageSubmission, trustedExecutable, writeJson,
 } from "./run-handoffs.ts";
 import { evaluate, evaluatorRevision, requireOfflineGrader } from "./evaluate.ts";
-import { archiveSubmission, gradeIsolated, retainAttempt } from "./isolated-grade.ts";
+import { archiveSubmission, gradeIsolated, recordFabroRelease, retainAttempt } from "./isolated-grade.ts";
 import { sourceDigest } from "./source-tree.ts";
 
 type RunRequest = Extract<WorkRequest, { command: "run" }>;
@@ -137,6 +137,8 @@ export async function runOffline(request: RunRequest, mode: RunMode): Promise<Re
       writeJson(indexPath, index, "w");
     };
 
+    const disposed = new Set<string>();
+    const fabroLab = process.env.SCB_FABRO_DISPOSE === "1";
     let startingSource: string | null = null;
     for (const row of results) {
       const { checkpoint } = row;
@@ -163,6 +165,10 @@ export async function runOffline(request: RunRequest, mode: RunMode): Promise<Re
         if (grading.kind === "isolated") {
           stage = "attempt retention";
           retainAttempt(attempt, attemptId);
+          if (fabroLab && result.snapshot) {
+            stage = "doer disposal";
+            recordFabroRelease(result.evidence, disposed, "doer");
+          }
         }
         if (lineFailure && (!result.snapshot || grading.kind !== "isolated")) return stop(lineFailure);
         if (!result.snapshot) throw new Error("Missing implementation snapshot.");
@@ -196,6 +202,7 @@ export async function runOffline(request: RunRequest, mode: RunMode): Promise<Re
           };
           if (grading.kind === "isolated") {
             gradeIsolated(grading.executable, evaluation, output);
+            if (fabroLab) recordFabroRelease(grader, disposed, "grader");
           } else {
             const grade = evaluate(evaluation);
             if (grade.code !== 0) throw new Error(grade.text);

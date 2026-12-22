@@ -15,6 +15,20 @@ function readObject(path: string) {
   return data as Record<string, unknown>;
 }
 
+export function recordFabroRelease(evidence: string, workers: Set<string>, role: "doer" | "grader") {
+  const receipt = readObject(realArtifact(evidence, "fabro-release.json", "file"));
+  const runId = role === "doer"
+    ? readObject(realArtifact(evidence, "fabro.json", "file")).runId
+    : JSON.parse(readFileSync(realArtifact(evidence, "fabro-grade.jsonl", "file"), "utf8").split("\n")[0]).runId;
+  const id = receipt.sandboxId;
+  if (receipt.removed !== true || typeof runId !== "string" || !runId || receipt.runId !== runId ||
+      typeof id !== "string" || !id || workers.has(id) ||
+      (role === "grader" && receipt.status !== "succeeded")) {
+    throw new Error("Missing or mismatched Fabro disposal receipt for a fresh " + role);
+  }
+  workers.add(id);
+}
+
 export function retainAttempt(root: string, id: string) {
   const report = parseLineResult(readObject(realArtifact(root, "result.json", "file")), id);
   if (report.kind !== "reported") throw new Error(report.reason);

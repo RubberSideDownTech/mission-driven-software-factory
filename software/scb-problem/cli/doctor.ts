@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { gradeIsolated } from "./isolated-grade.ts";
+import { gradeIsolated, recordFabroRelease } from "./isolated-grade.ts";
 import { launcherEnvironment } from "./launcher-limits.ts";
 import { assemblyLineDirectory, executableLauncher, readAssemblyLine } from "./preflight.ts";
 import { readRunPlan } from "./problems.ts";
@@ -71,6 +71,7 @@ function grade(root: string) {
   ]);
   if (!parsed.ok || parsed.request.command !== "evaluate") throw new Error("Invalid probe target");
   gradeIsolated(executable, parsed.request, root);
+  if (process.env.SCB_FABRO_DISPOSE === "1") recordFabroRelease(output, new Set(), "grader");
   const read = (file: string) => JSON.parse(readFileSync(join(output, file), "utf8"));
   const verdict = read("evaluation.json");
   const report = read("report.json");
@@ -97,7 +98,7 @@ export function doctor() {
   check("plain-doer and Fabro", () => temporaryProbe(launcher),
     "Check launcher tools, Fabro 526d61b server access with a fresh HOME, workflow preflight and TMPDIR. See scb doctor --help.");
   check("isolated grade and score", () => temporaryProbe(grade),
-    "Check SCB_RUN_MODE=isolated, SCB_ISOLATED_GRADER, offline dependencies and TMPDIR. See scb run --help.");
+    "Check the devcontainer offline package, scb-grader registration, capacity and disposal; outside the lab check SCB_RUN_MODE=isolated and SCB_ISOLATED_GRADER. See scb run --help.");
   results.push("Before dispatch, confirm remote registration, subscription access, billing limits, isolation and cleanup controls.");
   return { code, text: results.join("\n") };
 }
