@@ -15,15 +15,19 @@ mkdirSync(output);
 cpSync(source, join(output, "source"), { recursive: true });
 const reports = {
   submission: { version: 1, problem, checkpoint, snapshot: "source/", catalogRevision: index.revision },
-  tools: { evaluatorRevision: index.evaluatorRevision, scorer: { tool: "fixture" } },
+  tools: { evaluatorRevision: index.evaluatorRevision, scorer: { tool: "scb-check", version: "0.1.3", options: ["check", "--report", "--include-all"], scope: "source/" } },
   evaluation: {
     schema_version: 1, problem_name: problem, checkpoint_name: checkpoint, infrastructure_failure: false,
     pytest_exit_code: 0, pytest_collected: 1, test_collection_hash: "fixture", tests: { Core: ["example"] },
     pass_counts: { Core: 1 }, total_counts: { Core: 1 },
   },
   report: { exitcode: 0, summary: { passed: 1, total: 1 } },
-  quality: { files_scanned: 1 },
+  quality: {
+    files_scanned: 1, total_loc: 1, erosion: 0, verbosity: 0,
+    ast_grep_flagged_loc: 0, clone_loc: 0, verbosity_flagged_loc: 0,
+  },
 };
+writeFileSync(join(output, "quality.stderr.log"), "");
 for (const [name, report] of Object.entries(reports)) {
   writeFileSync(join(output, name + ".json"), JSON.stringify(report));
 }

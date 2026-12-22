@@ -1,0 +1,20 @@
+#!/bin/bash
+set -euo pipefail
+umask 022
+cd /opt/scb-lab
+test "$(uname -m)" = x86_64
+fetch-pin /opt/scb-lab/problems gabeorlanski/scb-problems 9cd9ca3a51c3d3e2a99d2488a25baf73a2204451
+gcc -Wall -Werror -O2 /tmp/bootstrap/guard.c -o guard
+curl -fsSL --retry 3 https://github.com/oven-sh/bun/releases/download/bun-v1.4.5/bun-linux-x64.zip -o /tmp/bun.zip
+echo '94559b3b528995a49452f9f2404cec74f2efd7d06e0a000a8cd214b02c3666eb  /tmp/bun.zip' | sha256sum -c -
+unzip -p /tmp/bun.zip bun-linux-x64/bun >bin/bun
+chmod 755 bin/bun
+cp /tmp/bootstrap/package*.json .
+bin/bun install --production --ignore-scripts
+test -x scb/.venv/bin/slop-code
+test -x check/bin/scb-check
+chmod -R a+rX .
+du -sk . | cut -f1 >/opt/grade.kib
+cd /opt
+XZ_OPT=-3 tar -cJf grade.tar.xz scb-lab
+sha256sum grade.tar.xz >grade.sha256

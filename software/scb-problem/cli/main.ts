@@ -20,6 +20,40 @@ const outputInput =
 const inertHelp = "Help needs no credentials and starts no work.";
 
 const commands = new Map<string, { summary: string; help: string }>([
+  ["doctor", {
+    summary: "Check live cfgpipe prerequisites without starting a doer.",
+    help: `Usage: scb doctor
+
+Check the isolated cfgpipe / plain-doer setup before spending worker time.
+No arguments. Example: scb doctor
+Only run in an authorized environment with trusted tools and grader.
+The devcontainer terminal command supplies the catalog and isolated grader.
+It uses Fabro for two registered, network-blocked Daytona environments:
+plain-doer and scb-grader. Doctor itself starts a billable script-only
+grading worker, installs offline tools at startup and checks its removal.
+No separate Daytona credential or model call is required.
+For deployment requirements see software/scb-problem/fabro-grade/deployment.md.
+
+For other deployments set SCBENCH_PROBLEMS_PATH as in scb problems --help, SCB_RUN_MODE=isolated
+and SCB_ISOLATED_GRADER to the absolute trusted executable in scb run --help.
+Supply the pinned Fabro client and configured server on the launcher's PATH
+with a fresh HOME. From the repository root see:
+  software/available-assembly-lines/plain-doer/launch --help
+Use a writable TMPDIR
+outside Git worktrees (default: system temporary directory).
+
+Reads the pinned plan, checks Fabro version and workflow preflight, and
+runs one real isolated grade and score of a temporary synthetic Python
+non-solution at checkpoint 1. Its known AST-Grep finding must be detected.
+The grader can consume resources even if
+other checks fail. No doer or model call. Temporary probes are removed.
+Prints each result and follow-up checks. Does not certify isolation,
+billing controls, remote registration, credentials or later checkpoints.
+
+${inertHelp}
+Exit status: 0 for help or all probes passing, 1 for setup or probe
+failure, 2 for unexpected arguments.`,
+  }],
   ["problems", {
     summary: "List supported problems and checkpoint counts.",
     help: `Usage: scb problems
@@ -119,6 +153,9 @@ Supply a stable tree of directories and regular files. An empty tree is
 allowed; links inside the tree and special files cannot be snapshotted.
 Output must not overlap the source.
 
+The devcontainer scb command starts a billable Daytona grader via Fabro;
+see scb doctor --help. It does not run submissions on the controller.
+For direct use within a provisioned grading sandbox:
 Only grade trusted submissions in a pre-isolated, offline, disposable non-root
 grader without credentials and with operator-enforced limits. Set
 SCB_OFFLINE_GRADER=1 to acknowledge that setup; this does not create isolation.
@@ -139,7 +176,10 @@ The source is not changed. Measurements and grading evidence are retained
 under <output>. On completion the command prints that location. The retained
 source/ contains the graded files; submission.json identifies the requested
 target. evaluation.json and report.json are native SCB outputs, quality.json
-is the raw scorer report, and tools.json identifies the tools used. Logs and
+is the raw scorer report, and tools.json identifies the tools used.
+Provide sg and ast-grep in the scorer environment bin directory. Scorer
+diagnostics in quality.stderr.log or incomplete metrics stop the grade.
+Logs and
 uv-guard.jsonl record execution. An operational failure may leave partial
 evidence; those files do not imply a completed grade.
 
@@ -178,6 +218,19 @@ ${outputInput}
 
 ${lineChoices}
 
+For live cfgpipe with plain-doer, first run scb doctor (see scb doctor --help).
+Devcontainer example (use a private directory outside the checkout):
+  scb run --problem cfgpipe --assembly-line plain-doer --output ./trial
+  scb analyze --run ./trial --output ./analysis
+
+The devcontainer scb command selects isolated mode. Each implementation and
+grade is a separate billable Daytona run through Fabro. Graders install
+verified offline dependencies at startup. Source and result transfers are
+limited to 96 MiB each including base64 and JSON overhead. For each new
+terminal run, the lab dumps private Fabro records under ~/.factory-traces/scb/
+and requests non-forced Fabro removal, including provider cleanup. See
+fabro-release.json in the attempt evidence and grader directories. A missing
+receipt is not proof of cleanup. Reconcile worker status before retrying.
 For a controller outside the grading sandbox, set SCB_RUN_MODE=isolated,
 SCBENCH_PROBLEMS_PATH as in scb problems --help, and SCB_ISOLATED_GRADER to
 an absolute trusted executable. It receives the scb evaluate arguments
@@ -321,6 +374,7 @@ type Reply = { code: 0 | 1 | 2; text: string };
 
 type Invocation =
   | Reply
+  | { operation: "doctor" }
   | { operation: "listProblems" }
   | { operation: "preflight"; request: Exclude<WorkRequest, { command: "evaluate" }> }
   | { operation: "evaluate"; request: Extract<WorkRequest, { command: "evaluate" }> }
@@ -340,6 +394,11 @@ export function describeInvocation(args: readonly string[]): Invocation {
   }
   if (rest.includes("--help")) {
     return { code: 0, text: command.help };
+  }
+  if (name === "doctor") {
+    return rest.length === 0
+      ? { operation: "doctor" }
+      : { code: 2, text: "scb doctor takes no arguments. See scb doctor --help." };
   }
   if (name === "problems") {
     return rest.length === 0
@@ -401,6 +460,17 @@ async function performWork(request: WorkRequest): Promise<Reply> {
   }
   if (request.command === "evaluate") {
     const { evaluate }: typeof import("./evaluate.ts") = require("./evaluate.ts");
+    if (process.env.SCB_RUN_MODE === "isolated" && process.env.SCB_FABRO_DISPOSE === "1") {
+      const { invokeGrader }: typeof import("./isolated-grade.ts") = require("./isolated-grade.ts");
+      const { isolatedGrader }: typeof import("./run.ts") = require("./run.ts");
+      const { sourceDigest }: typeof import("./source-tree.ts") = require("./source-tree.ts");
+      return evaluate(request, target => {
+        const executable = isolatedGrader();
+        const submitted = sourceDigest(target.source);
+        invokeGrader(executable, target, process.cwd());
+        if (submitted !== sourceDigest(target.output + "/source")) throw new Error("Graded source mismatch");
+      });
+    }
     return evaluate(request);
   }
   return { code: 1, text: `${command}: request validated, but execution is not available in this build. See ${command} --help.` };
@@ -410,6 +480,10 @@ export function dispatchInvocation(args: readonly string[]): Reply | Promise<Rep
   const invocation = describeInvocation(args);
   if (!("operation" in invocation)) return invocation;
   switch (invocation.operation) {
+    case "doctor": {
+      const { doctor }: typeof import("./doctor.ts") = require("./doctor.ts");
+      return doctor();
+    }
     case "listProblems":
       return listLocalCatalog();
     case "preflight": {

@@ -29,6 +29,10 @@
     "--env-file",
     "${localWorkspaceFolder}/.env"
   ],
+  "remoteEnv": {
+    "SCB_FACTORY_ROOT": "${containerWorkspaceFolder}",
+    "PATH": "/opt/scb-cli:${containerEnv:PATH}"
+  },
   "containerEnv": {
     "FABRO_SERVER": "http://localhost:3000",
     "PI_CODING_AGENT_SESSION_DIR": "/home/vscode/.factory-traces/pi"

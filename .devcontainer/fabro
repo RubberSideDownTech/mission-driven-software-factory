@@ -1,0 +1,3 @@
+#!/bin/sh
+export HOME=/home/vscode
+exec /usr/local/bin/fabro "$@"

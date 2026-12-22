@@ -1,0 +1,14 @@
+#!/bin/sh
+set -eu
+umask 077
+root=${SCB_FACTORY_ROOT:?Open the factory devcontainer terminal}
+export PATH="/opt/scb-client:$PATH"
+export SCBENCH_PROBLEMS_PATH=/opt/problems
+export SCB_RUN_MODE=isolated
+export SCB_ISOLATED_GRADER="$root/software/scb-problem/fabro-grade/grade.ts"
+export SCB_FABRO_DISPOSE=1
+if [ "${1:-}" = run ] && [ "${2:-}" != --help ]; then
+  SCB_FACTORY_REVISION=$(git -C "$root" rev-parse HEAD)
+  export SCB_FACTORY_REVISION
+fi
+exec "$root/software/scb-problem/scb" "$@"

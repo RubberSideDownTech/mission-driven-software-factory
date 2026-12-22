@@ -77,7 +77,9 @@ async function* replies(stdout: Readable): AsyncGenerator<unknown> {
 }
 
 export async function createUnstartedRun(
-  work: string, env: NodeJS.ProcessEnv, commands: CommandRecord[], evidence: AttemptEvidence,
+  work: string, env: NodeJS.ProcessEnv, commands: CommandRecord[],
+  evidence: Pick<AttemptEvidence, "commandStarted" | "commandFinished" | "recordDiagnostic">,
+  title = runTitle,
 ): Promise<{ runId: string; workflowVersionId: string; environmentId: string }> {
   const files = {
     "workflow.toml": readFileSync(join(work, "workflow.toml"), "utf8"),
@@ -158,7 +160,7 @@ export async function createUnstartedRun(
     const created = await call("fabro_run_create", {
       runs: [{
         workflow_version_id: version,
-        title: runTitle,
+        title,
         environment_id: environmentId,
         target: { kind: "none" },
         args: { preserve_sandbox: false },

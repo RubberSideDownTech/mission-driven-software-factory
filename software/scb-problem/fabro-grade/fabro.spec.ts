@@ -1,0 +1,73 @@
+import { test, expect } from "bun:test";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { validateDump, verifyRemoval } from "../../available-assembly-lines/plain-doer/disposal.ts";
+import { verifySubmission } from "./grade.ts";
+import { checkRuntime } from "./setup.ts";
+
+const environment = {
+  id: "scb-grader", provider: "daytona", image: { docker: null },
+  network: { mode: "block", allow: [] }, env: {}, lifecycle: { preserve: false, stop_on_terminal: true },
+};
+const config = {
+  environment, agent: { fabro_tools: false, mcps: {} }, hooks: [], clone: { enabled: false },
+  model: { name: null, provider: null, fallbacks: {} },
+};
+const spec = {
+  settings: { run: config }, run_id: "trial", workflow_version_id: "v1",
+  graph_source: "script", target: { kind: "none" },
+};
+test("AC-2: only start a pinned script-only submission in a blocked Daytona environment", () => {
+  const verify = (change: object) => verifySubmission(JSON.stringify([{
+    run_id: "trial", status: { kind: "submitted" }, run_spec: { ...spec, ...change },
+  }]), "trial", "v1", "script");
+  verify({});
+  for (const altered of [
+    { provider: "docker" }, { network: { mode: "block", allow: ["example.org"] } },
+    { env: { unexpected: "value" } }, { lifecycle: { preserve: true, stop_on_terminal: true } },
+    { image: { docker: "nested" } },
+  ]) {
+    expect(() => verify({ settings: { run: { ...config, environment: { ...environment, ...altered } } } })).toThrow();
+  }
+  expect(() => verify({ graph_source: "different" })).toThrow();
+  expect(() => verify({ settings: { run: { ...config, model: { name: "agent" } } } })).toThrow();
+});
+
+test("AC-3: a retained worker is not removed just because the workflow succeeded", () => {
+  const directory = mkdtempSync(join(tmpdir(), "release-"));
+  try {
+    writeFileSync(join(directory, "run.json"), JSON.stringify({
+      spec, status: { kind: "succeeded" },
+      sandbox: { instance: { provider: "daytona", runtime: { id: "worker" } } },
+    }));
+    const release = (instance: string) => writeFileSync(join(directory, "events.jsonl"), JSON.stringify({
+      run_id: "trial", item: { record: { body: {
+        event: "scope.released", instance, provider: "daytona", outcome: "succeeded", retained: true,
+      } } },
+    }));
+    release("different");
+    expect(() => validateDump(directory, "trial", "scb-grader")).toThrow();
+    release("worker");
+    expect(validateDump(directory, "trial", "scb-grader").sandboxId).toBe("worker");
+    for (const removed of [[], ["other"], ["trial", "other"]]) {
+      expect(() => verifyRemoval(JSON.stringify({ removed, errors: [] }), "trial")).toThrow();
+    }
+    expect(() => verifyRemoval(JSON.stringify({ removed: ["trial"], errors: ["failed"] }), "trial")).toThrow();
+    verifyRemoval(JSON.stringify({ removed: ["trial"], errors: [] }), "trial");
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+test("AC-3: refuse corrupt startup media before creating a run", () => {
+  const directory = mkdtempSync(join(tmpdir(), "media-"));
+  try {
+    writeFileSync(join(directory, "grade.kib"), "2");
+    writeFileSync(join(directory, "grade.tar.xz"), "unexpected");
+    writeFileSync(join(directory, "grade.sha256"), "0".repeat(64));
+    expect(() => checkRuntime(directory)).toThrow(/changed/);
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
