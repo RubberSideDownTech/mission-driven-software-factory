@@ -201,14 +201,14 @@ export async function runOffline(request: RunRequest, mode: RunMode): Promise<Re
             source: result.snapshot, output: grader,
           };
           if (grading.kind === "isolated") {
-            gradeIsolated(grading.executable, evaluation, output);
-            if (fabroLab) recordFabroRelease(grader, disposed, "grader");
+            update();
+            gradeIsolated(grading.executable, evaluation, output, submittedDigest, fabroLab ? disposed : undefined);
           } else {
             const grade = evaluate(evaluation);
             if (grade.code !== 0) throw new Error(grade.text);
-          }
-          if (sourceDigest(join(grader, "source")) !== submittedDigest) {
-            throw new Error("The retained graded source does not match the submitted snapshot.");
+            if (sourceDigest(join(grader, "source")) !== submittedDigest) {
+              throw new Error("The retained graded source does not match the submitted snapshot.");
+            }
           }
           row.submissionManifest = `${graderRelative}/submission.json`;
         }

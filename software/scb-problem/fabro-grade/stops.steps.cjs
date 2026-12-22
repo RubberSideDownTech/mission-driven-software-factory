@@ -51,6 +51,18 @@ Then("the controller retains the attempt but selects no verdict because of {stri
   const beforeGrade = /^(doer|diagnostic)/.test(condition);
   assert.deepEqual(roles, beforeGrade ? ["line"] : ["line", "grader"]);
   assert.equal(row.evaluation, beforeGrade ? "not_started" : "failed");
+  if (!beforeGrade) {
+    const measurement = JSON.parse(read("checkpoint_1/measurement.json"));
+    assert.equal(measurement.checkpoint, row.checkpoint);
+    assert.equal(measurement.graderAttempts.length, 1);
+    const [attempt] = measurement.graderAttempts;
+    assert.ok(attempt.runId);
+    assert.equal(attempt.status, "failed");
+    assert.ok(Number.isSafeInteger(attempt.elapsedMs) && attempt.elapsedMs >= 0);
+    assert.equal(attempt.tokens, null);
+    assert.equal(attempt.chargeUsd, null);
+    assert.equal(measurement.quality, null);
+  }
   const failure = {
     "installation failed": /Isolated grade or release failed: 23/,
     "missing verdict": /evaluation.json/,

@@ -7,6 +7,7 @@ import { evaluatorRevision, validateVerdict } from "./evaluate.ts";
 import { inputDigest, realArtifact, verifyAttemptEvidence } from "./implementation-evidence.ts";
 import { parseLineResult } from "./implementation-result.ts";
 import { catalogRevision } from "./problems.ts";
+import { sourceDigest } from "./source-tree.ts";
 import type { WorkRequest } from "./request.ts";
 import { trustedExecutable, verifyExecutable, writeJson } from "./run-handoffs.ts";
 
@@ -65,8 +66,6 @@ export function invokeGrader(
 ) {
   verifyExecutable(executable, "Isolated grader");
   const { source, output, problem, checkpoint } = request;
-  const runId = randomUUID();
-  const start = performance.now();
   const child = spawnSync(executable.path, [
     "evaluate", "--problem", problem, "--checkpoint", String(checkpoint),
     "--source", source, "--output", output,
@@ -78,7 +77,6 @@ export function invokeGrader(
     }, timeout: 720_000, killSignal: "SIGKILL",
     stdio: ["ignore", "ignore", "inherit"],
   });
-  const elapsedMs = Math.round(performance.now() - start);
   if (child.error || child.status !== 0) {
     throw new Error(`Isolated grade or release failed: ${child.error?.message ?? child.signal ?? child.status}`);
   }
@@ -97,18 +95,34 @@ export function invokeGrader(
   if (!compatibleScorer(tools.scorer)) throw new Error("Unexpected quality scorer");
   const metrics = qualityMetrics(report, readFileSync(file("quality.stderr.log"), "utf8"));
   if (metrics.unavailable) throw new Error(metrics.unavailable);
-  return { runId, elapsedMs, checkpoint: submission.checkpoint, scorer: tools.scorer, quality: file("quality.json") };
+  return { scorer: tools.scorer, quality: file("quality.json") };
 }
 
 export function gradeIsolated(
   executable: ReturnType<typeof trustedExecutable>, request: Evaluation, runRoot: string,
+  submittedDigest: string, disposed?: Set<string>,
 ) {
-  const { runId, elapsedMs, checkpoint, scorer, quality } = invokeGrader(executable, request, runRoot);
-  writeJson(join(request.output, "../measurement.json"), {
-    checkpoint,
-    graderAttempts: [{ runId, elapsedMs, tokens: null, chargeUsd: null }],
-    quality: { ...scorer, scope: "graded source tree", report: relative(runRoot, quality) },
-  });
+  const file = join(request.output, "../measurement.json");
+  const checkpoint = "checkpoint_" + request.checkpoint;
+  const attempt = { runId: randomUUID(), tokens: null, chargeUsd: null };
+  const start = performance.now();
+  function record(status: "started" | "failed" | "completed", quality: Record<string, unknown> | null) {
+    const elapsedMs = status === "started" ? null : Math.round(performance.now() - start);
+    writeJson(file, { checkpoint, graderAttempts: [{ ...attempt, status, elapsedMs }], quality },
+      status === "started" ? "wx" : "w");
+  }
+  record("started", null);
+  try {
+    const { scorer, quality } = invokeGrader(executable, request, runRoot);
+    if (disposed) recordFabroRelease(request.output, disposed, "grader");
+    if (sourceDigest(join(request.output, "source")) !== submittedDigest) {
+      throw new Error("The retained graded source does not match the submitted snapshot.");
+    }
+    record("completed", { ...scorer, scope: "graded source tree", report: relative(runRoot, quality) });
+  } catch (error) {
+    record("failed", null);
+    throw error;
+  }
 }
 
 export function archiveSubmission(grader: string) {

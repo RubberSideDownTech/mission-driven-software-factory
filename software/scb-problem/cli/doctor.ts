@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { gradeIsolated, recordFabroRelease } from "./isolated-grade.ts";
+import { gradeIsolated } from "./isolated-grade.ts";
 import { launcherEnvironment } from "./launcher-limits.ts";
 import { assemblyLineDirectory, executableLauncher, readAssemblyLine } from "./preflight.ts";
 import { readRunPlan } from "./problems.ts";
@@ -74,14 +74,13 @@ def roundtrip(value):
     "--problem", "cfgpipe", "--checkpoint", "1", "--source", source, "--output", output,
   ]);
   if (!parsed.ok || parsed.request.command !== "evaluate") throw new Error("Invalid probe target");
-  gradeIsolated(executable, parsed.request, root);
-  if (process.env.SCB_FABRO_DISPOSE === "1") recordFabroRelease(output, new Set(), "grader");
+  gradeIsolated(executable, parsed.request, root, digest, process.env.SCB_FABRO_DISPOSE === "1" ? new Set() : undefined);
   const read = (file: string) => JSON.parse(readFileSync(join(output, file), "utf8"));
   const verdict = read("evaluation.json");
   const report = read("report.json");
   const quality = read("quality.json");
   if (quality.ast_grep_flagged_loc !== 1) throw new ProbeFailure("Expected one AST-Grep probe finding");
-  if (sourceDigest(join(output, "source")) !== digest || verdict.pytest_exit_code !== 1 ||
+  if (verdict.pytest_exit_code !== 1 ||
       verdict.pytest_collected !== 37 || report.summary?.failed !== 37 ||
       !Array.isArray(report.tests) || !report.tests.some((test: unknown) => JSON.stringify(test).includes(marker)) ||
       quality.files_scanned !== 1) throw new ProbeFailure("Unexpected grade or score");
