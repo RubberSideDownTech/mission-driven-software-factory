@@ -1,5 +1,7 @@
 # Reconstruct three document review workflows — d9f74fc9-4da9-4d31-9947-8d03470c6270
 Status: In progress
+Epic: Document experiment instrument
+Order: 1
 Source: Steward's request to compare the economics of validating decision records with one shared specification, WP1–3.
 
 ## Outcome
@@ -27,7 +29,7 @@ As a factory experimenter I want to trace the cost and outcome of the same docum
 ### AC-3 — Trace routing and repair
 - [ ] **When** I follow a trial, **then** I can see which judgment governed each round, whether the hybrid escalated, what was revised in response to the actual findings and what fresh assessment followed, up to three corrections. A hybrid pass goes straight through. Only a demonstrated failure triggers repair.
 
-[Evidence, live candidate 943b4f06](../notebook/entries/2026-12-22-compare-decision-workflows.md#reconstruct-and-decide): The offline walkthrough traced governing judgments to the author and fresh reviewer. Simulations checked overturning a rejection and the three-repair stop. The hybrid replay demonstrated the governing rule in the commissioning plan: Luna’s independent judgment replaces Jev’s non-pass. In the overturned-rejection example, Luna passed the draft and no author ran. After the live run, a simulated R7 regression checked both removal and rewording against the strengthened hold. Handoff remains open: the frozen criterion requires visibility of which judgment governs but does not itself rule out treating Luna as advisory. Resolve this contract gap before integration.
+[Evidence, live candidate 943b4f06](../notebook/entries/2026-12-22-compare-decision-workflows.md#reconstruct-and-decide): The offline walkthrough traced governing judgments to the author and fresh reviewer. Simulations checked overturning a rejection and the three-repair stop. The hybrid replay demonstrated the governing rule in the commissioning plan: Luna’s independent judgment replaces Jev’s non-pass. In the overturned-rejection example, Luna passed the draft and no author ran. The [follow-up contract](commission-decision-lab-4234a209-fec5-4fa2-9884-bee360de1b33.md#ac-3) explicitly makes the fresh reasoning judgment decisive. For new runs, [structured edit authorization](authorize-document-edits-60acbfaf-d628-4ac3-83f3-c0a1d9ecf871.md#ac-1) replaces the historical R2/R7 holds. At d5d666c the offline CLI tests replayed the recorded outcomes and simulated valid but mistaken edits reaching the author. This demonstrates the later observation policy, not that the reviewer proved the violation before repair. The governing role is settled. The original “Only a demonstrated failure” condition remains unchecked: the steward chose to observe even mistaken edits. Keep this history and ask whether to retire the earlier restriction rather than reintroducing a veto.
 
 <a id="ac-4"></a>
 
