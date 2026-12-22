@@ -18,6 +18,9 @@
     "umask 077 && mkdir -p \"$HOME/.config/pi-devcontainers/mission-driven-software-factory\" \"$HOME/.config/fabro-devcontainers/mission-driven-software-factory\" \"$HOME/.local/share/mission-driven-software-factory/traces/pi\""
   ],
   "mounts": [
+    "source=factory-roam-config-${devcontainerId},target=/home/vscode/.config/pi,type=volume",
+    "source=factory-roam-data-${devcontainerId},target=/home/vscode/.local/share/pi,type=volume",
+    "source=factory-roam-state-${devcontainerId},target=/home/vscode/.local/state/pi,type=volume",
     "source=${localEnv:HOME}/.config/pi-devcontainers/mission-driven-software-factory,target=/home/vscode/.pi/agent,type=bind",
     "source=${localEnv:HOME}/.config/fabro-devcontainers/mission-driven-software-factory,target=/home/vscode/.fabro,type=bind",
     "source=${localEnv:HOME}/.local/share/mission-driven-software-factory/traces,target=/home/vscode/.factory-traces,type=bind"
@@ -30,7 +33,7 @@
     "FABRO_SERVER": "http://localhost:3000",
     "PI_CODING_AGENT_SESSION_DIR": "/home/vscode/.factory-traces/pi"
   },
-  "onCreateCommand": "mkdir -p \"$HOME/.local/lib\" && npm install --global --prefix \"$HOME/.local\" --ignore-scripts @earendil-works/pi-roam@1.11.0 && \"$HOME/.local/bin/pi-roam\" paths --json > /dev/null",
+  "onCreateCommand": ["sh", ".devcontainer/install-pi-roam.sh"],
   "postCreateCommand": "npm ci --prefix software --ignore-scripts && npm ci --prefix software/comment-check --ignore-scripts && npm ci --prefix software/scb-problem --ignore-scripts && pi_package=\"$(npm root -g)/@earendil-works/pi-coding-agent\" && test -f \"$pi_package/package.json\" && mkdir -p node_modules/@earendil-works && (test node_modules/@earendil-works/pi-coding-agent -ef \"$pi_package\" || ln -sT \"$pi_package\" node_modules/@earendil-works/pi-coding-agent)",
   "postStartCommand": {
     "publicationHook": ["git", "config", "--local", "core.hooksPath", ".githooks"],
