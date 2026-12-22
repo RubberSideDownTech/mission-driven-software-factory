@@ -21,6 +21,24 @@ uv pip install --python scb/.venv/bin/python -c /tmp/evaluator-versions \
   networkx docker pandas pyarrow ujson typer pydantic-settings omegaconf structlog litellm python-dotenv \
   pytz pyyaml-include universal-pathlib tree-sitter-language-pack mini-swe-agent plotly \
   gitpython rich radon deepdiff tabulate isort pyyaml toml aiofiles tenacity jsonschema
+scb/.venv/bin/python -I - /tmp/evaluator-versions scb/.venv/lib/python3.12/site-packages <<'PY'
+from importlib.metadata import distributions
+from pathlib import Path
+import re
+import sys
+
+def pin(name, version):
+    return re.sub(r"[-_.]+", "-", name).lower(), version
+
+locked = set()
+for line in Path(sys.argv[1]).read_text().splitlines():
+    match = re.match(r"^([\w.-]+)==([^;\s]+)", line)
+    if match:
+        locked.add(pin(*match.groups()))
+installed = {pin(d.name, d.version) for d in distributions(path=[sys.argv[2]])}
+if not installed or installed - locked:
+    sys.exit(f"Expected a nonempty locked evaluator environment; unexpected versions: {sorted(installed - locked)}")
+PY
 uv pip install --python scb/.venv/bin/python --no-deps -e ./scb
 bindings=scb/.venv/lib/python3.12/site-packages/tree_sitter_language_pack/bindings
 test -f "$bindings/python.abi3.so"

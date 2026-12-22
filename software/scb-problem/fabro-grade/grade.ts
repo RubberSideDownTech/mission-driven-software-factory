@@ -89,7 +89,7 @@ async function run(work: string, request: Extract<WorkRequest, { command: "evalu
           await Bun.sleep(300);
         }
       }
-    });
+    }, index => record("retry-chunk-" + index));
     record("uploaded");
     call(["wait", runId, "--timeout", String(Math.max(1, Math.floor(remaining() / 1000)))], Math.max(1, remaining()));
     waited = true;
