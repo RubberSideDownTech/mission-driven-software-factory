@@ -72,6 +72,9 @@ does the launcher start the run and upload the task in chunks within a finite
 deadline. It does not retry preparation, the pre-start inspection or start.
 A refusal or ambiguous reply may leave an unstarted server record.
 
+In the SCB devcontainer, SCB_FABRO_DISPOSE=1 requests a private dump and
+non-forced removal of this new terminal run, retaining fabro-release.json
+in the evidence directory. The default outside the lab is no removal.
 No preparation or collection command is needed. Read result.json in the attempt
 directory and match its attemptId. Follow its relative evidence and snapshot
 paths. In the evidence directory, open attempt.json for links to the retained
@@ -582,6 +585,16 @@ async function runAttempt(path: string): Promise<number> {
     }
   }
 
+  if (process.env.SCB_FABRO_DISPOSE === "1" && runId !== null &&
+      commands.some(command => command.action === "start")) {
+    try {
+      const { disposeRun } = await import("./disposal");
+      disposeRun(runId, "plain-doer", evidencePath, root, cliEnvironment());
+    } catch {
+      const prior = outcome.reason ? outcome.reason + "; " : "";
+      outcome = { status: "failed", snapshot: null, reason: prior + "Fabro worker cleanup unconfirmed; reconcile " + runId };
+    }
+  }
   capture.finish(outcome);
   writeFileSync(join(evidencePath, "execution.json"), JSON.stringify({
     runId, elapsedMs: capture.elapsedMs, commands,

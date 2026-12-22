@@ -2,10 +2,12 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";
 import { isAbsolute, join, relative } from "node:path";
+import { compatibleScorer, qualityMetrics } from "../../scb-analysis/quality.ts";
 import { evaluatorRevision, validateVerdict } from "./evaluate.ts";
 import { inputDigest, realArtifact, verifyAttemptEvidence } from "./implementation-evidence.ts";
 import { parseLineResult } from "./implementation-result.ts";
 import { catalogRevision } from "./problems.ts";
+import { sourceDigest } from "./source-tree.ts";
 import type { WorkRequest } from "./request.ts";
 import { trustedExecutable, verifyExecutable, writeJson } from "./run-handoffs.ts";
 
@@ -13,6 +15,20 @@ function readObject(path: string) {
   const data: unknown = JSON.parse(readFileSync(path, "utf8"));
   if (!data || typeof data !== "object" || Array.isArray(data)) throw new Error("Expected JSON object: " + path);
   return data as Record<string, unknown>;
+}
+
+export function recordFabroRelease(evidence: string, workers: Set<string>, role: "doer" | "grader") {
+  const receipt = readObject(realArtifact(evidence, "fabro-release.json", "file"));
+  const runId = role === "doer"
+    ? readObject(realArtifact(evidence, "fabro.json", "file")).runId
+    : JSON.parse(readFileSync(realArtifact(evidence, "fabro-grade.jsonl", "file"), "utf8").split("\n")[0]).runId;
+  const id = receipt.sandboxId;
+  if (receipt.removed !== true || typeof runId !== "string" || !runId || receipt.runId !== runId ||
+      typeof id !== "string" || !id || workers.has(id) ||
+      (role === "grader" && receipt.status !== "succeeded")) {
+    throw new Error("Missing or mismatched Fabro disposal receipt for a fresh " + role);
+  }
+  workers.add(id);
 }
 
 export function retainAttempt(root: string, id: string) {
@@ -45,21 +61,22 @@ export function retainAttempt(root: string, id: string) {
 
 type Evaluation = Extract<WorkRequest, { command: "evaluate" }>;
 
-export function gradeIsolated(
-  executable: ReturnType<typeof trustedExecutable>, request: Evaluation, runRoot: string,
+export function invokeGrader(
+  executable: ReturnType<typeof trustedExecutable>, request: Evaluation, cwd: string,
 ) {
   verifyExecutable(executable, "Isolated grader");
   const { source, output, problem, checkpoint } = request;
-  const runId = randomUUID();
-  const start = performance.now();
   const child = spawnSync(executable.path, [
     "evaluate", "--problem", problem, "--checkpoint", String(checkpoint),
     "--source", source, "--output", output,
   ], {
-    cwd: runRoot, env: { PATH: process.env.PATH }, timeout: 720_000, killSignal: "SIGKILL",
+    cwd, env: {
+      PATH: process.env.PATH,
+      ...(executable.path === join(import.meta.dir, "../fabro-grade/grade.ts") && process.env.SCB_FABRO_RUNTIME
+        ? { SCB_FABRO_RUNTIME: process.env.SCB_FABRO_RUNTIME } : {}),
+    }, timeout: 720_000, killSignal: "SIGKILL",
     stdio: ["ignore", "ignore", "inherit"],
   });
-  const elapsedMs = Math.round(performance.now() - start);
   if (child.error || child.status !== 0) {
     throw new Error(`Isolated grade or release failed: ${child.error?.message ?? child.signal ?? child.status}`);
   }
@@ -74,12 +91,38 @@ export function gradeIsolated(
     throw new Error("Isolated grader returned a different submission or evaluator.");
   }
   readObject(file("report.json"));
-  readObject(file("quality.json"));
-  writeJson(join(output, "../measurement.json"), {
-    checkpoint: submission.checkpoint,
-    graderAttempts: [{ runId, elapsedMs, tokens: null, chargeUsd: null }],
-    quality: { ...tools.scorer, scope: "graded source tree", report: relative(runRoot, file("quality.json")) },
-  });
+  const report = readObject(file("quality.json"));
+  if (!compatibleScorer(tools.scorer)) throw new Error("Unexpected quality scorer");
+  const metrics = qualityMetrics(report, readFileSync(file("quality.stderr.log"), "utf8"));
+  if (metrics.unavailable) throw new Error(metrics.unavailable);
+  return { scorer: tools.scorer, quality: file("quality.json") };
+}
+
+export function gradeIsolated(
+  executable: ReturnType<typeof trustedExecutable>, request: Evaluation, runRoot: string,
+  submittedDigest: string, disposed?: Set<string>,
+) {
+  const file = join(request.output, "../measurement.json");
+  const checkpoint = "checkpoint_" + request.checkpoint;
+  const attempt = { runId: randomUUID(), tokens: null, chargeUsd: null };
+  const start = performance.now();
+  function record(status: "started" | "failed" | "completed", quality: Record<string, unknown> | null) {
+    const elapsedMs = status === "started" ? null : Math.round(performance.now() - start);
+    writeJson(file, { checkpoint, graderAttempts: [{ ...attempt, status, elapsedMs }], quality },
+      status === "started" ? "wx" : "w");
+  }
+  record("started", null);
+  try {
+    const { scorer, quality } = invokeGrader(executable, request, runRoot);
+    if (disposed) recordFabroRelease(request.output, disposed, "grader");
+    if (sourceDigest(join(request.output, "source")) !== submittedDigest) {
+      throw new Error("The retained graded source does not match the submitted snapshot.");
+    }
+    record("completed", { ...scorer, scope: "graded source tree", report: relative(runRoot, quality) });
+  } catch (error) {
+    record("failed", null);
+    throw error;
+  }
 }
 
 export function archiveSubmission(grader: string) {

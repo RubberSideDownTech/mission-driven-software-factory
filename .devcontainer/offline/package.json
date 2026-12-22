@@ -1,0 +1,11 @@
+{
+  "name": "scb-laboratory",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "yaml": "2.9.0"
+  },
+  "scripts": {
+    "test": "node --test fixtures/submission.test.mjs && bun test ./cli"
+  }
+}

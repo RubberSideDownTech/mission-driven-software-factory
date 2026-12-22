@@ -1,0 +1,41 @@
+# Commissioning cfgpipe with Fabro
+
+Use the **devcontainer terminal command** `scb` after rebuilding. It selects a trusted Fabro grader automatically. The repo entry point outside this deployment still requires explicit configuration. No Daytona SDK, separate API key, custom Daytona image, or local execution of submissions is required.
+
+## Operator prerequisites
+
+Use a trusted checkout, Docker BuildKit with Linux AMD64 build support (emulation on ARM hosts), network access at build time and enough space for the evaluator, catalog, compressed runtime and private experiments. The AMD64 build stage creates an offline installation package, **not** a deployed image. It pins the SCB checkouts, Python, uv, Bun, scorer and test dependencies. To fit the default worker, it installs the dependencies for Python snapshot evaluation, not the upstream agent, dashboard or notebook suites. For a controlled test outside the rebuilt devcontainer only, SCB_FABRO_RUNTIME can name a trusted directory containing grade.tar.xz, grade.sha256 and grade.kib in place of /opt. Treat these as trusted executable inputs, never as submission data. Rebuild after changing these inputs. The grader receives the controller's committed CLI from Git HEAD. Run only reviewed revisions.
+
+Use Fabro client and server 0.423.0-nightly.0 (526d61b). Sign in to the approved deployment. The server owns the Daytona integration. Confirm [plain-doer subscription and registration](../../available-assembly-lines/plain-doer/README.md). The infrastructure owner must provision a separate `scb-grader` environment in the Fabro registry: Daytona provider, default outer runner, no nested image, network blocked with empty allowlist, no env injection, no preservation, stop on terminal. Do not repurpose another registration without approval. No registered Dockerfile is needed. At this revision [Fabro does not pass image.dockerfile to Petri](https://github.com/fabro-sh/fabro/blob/526d61b9e513613c7eca03a8d2036cdc56ea63af/lib/apps/fabro-server/src/server/petri_runs.rs#L123-L183).
+
+Confirm provider capacity, independent limits, storage policy and cleanup access before dispatch. Neither the controller timeout nor the environment's requested idle timer provides a hard worker TTL. The [pinned executor](https://github.com/lithoscomputer/petri/blob/aaa924fbd620d3840501fd8f28b909645df7f639/crates/core/executor-sandbox/src/lib.rs) sets its own sandbox timers. Stop and reconcile ambiguous operations, including allocation errors, before dispatching again.
+
+## Startup and cleanup
+
+The grader is one script-only graph node with no retries. Before starting, the controller checks the submitted graph, provider, blocked network, absence of models, hooks, environment injection and cloning. It uploads a SHA-256-bound package in 1 MiB chunks via Fabro, with up to four copies in flight. Initial contact can wait for startup. After contact a failed chunk may be recopied twice at the same destination within the original deadline. Only after all copies succeed is the ready marker sent once. The worker checks the assembled digest before installing anything. The root bootstrap requires the default x86-64 Linux runner with bash, git, tar, xz, coreutils, setpriv, unshare and ip. Grading requires a new network namespace with only loopback, independently of provider network blocking. If using a source-only guard, the worker must also supply gcc and Linux headers. It checks free space, transfer and runtime digests, installs at a fixed prefix, drops privileges and runs the CLI evaluator. Source travels as data, not executable installation instructions. The sandbox cannot download missing packages. Linux Landlock ABI 3 or later is required for the inner uv write guard. Transfer is limited to 315 seconds and the graph node to 550 seconds. This is experimental: measure restore time and actual capacity on the target before scaling.
+
+A terminal Fabro status is not proof of disposal. [Petri retention is Always](https://github.com/fabro-sh/fabro/blob/526d61b9e513613c7eca03a8d2036cdc56ea63af/lib/components/fabro-petri/src/engine.rs). For new lab jobs the controller dumps the terminal record privately to `~/.factory-traces/scb/<run-id>`, checks the matching Daytona release event and asks Fabro to remove **that run only**, without force. This removes the server-side history as well as requesting [provider pruning](https://github.com/fabro-sh/fabro/blob/526d61b9e513613c7eca03a8d2036cdc56ea63af/lib/apps/fabro-server/src/server.rs). Keep the dump private. Require matching `fabro-release.json` receipts. They attest to the Fabro response, not an independent query of Daytona. Confirm the recorded sandbox IDs are gone in provider inventory during commissioning. Missing receipts, timeouts or a retained worker require operator reconciliation. Never use a broad prune for this.
+
+## Acceptance on a clean rebuild
+
+Open a private terminal, check the mounted trace store and run:
+
+```bash
+set -eu
+umask 077
+cd "$(mktemp -d)"
+scb doctor
+scb run --problem cfgpipe --assembly-line plain-doer --output ./trial
+scb analyze --run ./trial --output ./analysis
+scb analyze --run ./trial --output ./again
+cmp analysis/report.json again/report.json
+for i in 1 2 3 4 5 6; do
+  (cd "trial/checkpoint_$i/grader" && sha256sum -c submission.sha256)
+done
+```
+
+As an alternative to the manual commands, from `software/scb-problem/fabro-grade/` use
+`SCB_COMMISSION=approved ../../node_modules/.bin/cucumber-js --require commission.steps.cjs commission.feature`
+only with approval for the same live work. It prints the private results path. Do not run both for a single budget. The test checks receipts; independently verify provider inventory.
+
+Doctor starts a billable grader, not a model. The run can spend six model attempts and six grades. Require six distinct doer and six distinct grader worker identities, matching native reports and scores, confirmed cleanup and repeatable analysis. Verify from a relocated private copy after disposal. Preserve the whole trial privately before rebuilding. A stopped run can still be analyzed; it is not a successful commissioning run.
