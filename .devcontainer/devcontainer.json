@@ -30,6 +30,7 @@
     "FABRO_SERVER": "http://localhost:3000",
     "PI_CODING_AGENT_SESSION_DIR": "/home/vscode/.factory-traces/pi"
   },
+  "onCreateCommand": "mkdir -p \"$HOME/.local/lib\" && npm install --global --prefix \"$HOME/.local\" --ignore-scripts @earendil-works/pi-roam@1.11.0 && \"$HOME/.local/bin/pi-roam\" paths --json > /dev/null",
   "postCreateCommand": "npm ci --prefix software --ignore-scripts && npm ci --prefix software/comment-check --ignore-scripts && npm ci --prefix software/scb-problem --ignore-scripts && pi_package=\"$(npm root -g)/@earendil-works/pi-coding-agent\" && test -f \"$pi_package/package.json\" && mkdir -p node_modules/@earendil-works && (test node_modules/@earendil-works/pi-coding-agent -ef \"$pi_package\" || ln -sT \"$pi_package\" node_modules/@earendil-works/pi-coding-agent)",
   "postStartCommand": {
     "publicationHook": ["git", "config", "--local", "core.hooksPath", ".githooks"],
