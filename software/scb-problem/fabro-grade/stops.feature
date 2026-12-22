@@ -15,6 +15,7 @@ Feature: Stop before advancing on a missing grade or worker release
       | condition                       |
       | installation failed             |
       | missing verdict                 |
+      | degraded AST-Grep scan          |
       | grader cleanup unconfirmed      |
       | doer cleanup unconfirmed        |
       | diagnostic cleanup unconfirmed  |

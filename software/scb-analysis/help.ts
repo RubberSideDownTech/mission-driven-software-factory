@@ -54,7 +54,16 @@ and any readable attempt record remain available. Snapshot and
 evidence links in a reported launcher result are relative to its result.json.
 run.elapsedMs is recorded controller time in milliseconds or null. Null or
 unavailable records are not zero measurements. This build does not
-verify submission digests, calculate quality scores or aggregate usage.
+verify submission digests, rerun scoring tools or aggregate usage.
+
+quality summarizes the pinned scb-check report over normal grades. Each
+metric gives its mean fraction and contributing checkpoint count. Erosion
+and verbosity use the scorer's ratios; astGrep and clone divide separate
+flagged line counts by total LOC. Checkpoint quality.unavailable explains
+missing or degraded observations. With an AST-Grep warning, verbosity and
+astGrep are null even when the raw qualityReport contains zeros. Preserve
+quality.stderr.log beside quality.json. Incompatible or missing evidence
+does not contribute to means.
 
 --help prints this guidance and exits 0 without reading run evidence,
 starting workers or writing output.

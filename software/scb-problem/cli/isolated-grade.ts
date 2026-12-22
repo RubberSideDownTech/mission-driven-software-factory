@@ -2,6 +2,7 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";
 import { isAbsolute, join, relative } from "node:path";
+import { compatibleScorer, qualityMetrics } from "../../scb-analysis/quality.ts";
 import { evaluatorRevision, validateVerdict } from "./evaluate.ts";
 import { inputDigest, realArtifact, verifyAttemptEvidence } from "./implementation-evidence.ts";
 import { parseLineResult } from "./implementation-result.ts";
@@ -92,7 +93,10 @@ export function invokeGrader(
     throw new Error("Isolated grader returned a different submission or evaluator.");
   }
   readObject(file("report.json"));
-  readObject(file("quality.json"));
+  const report = readObject(file("quality.json"));
+  if (!compatibleScorer(tools.scorer)) throw new Error("Unexpected quality scorer");
+  const metrics = qualityMetrics(report, readFileSync(file("quality.stderr.log"), "utf8"));
+  if (metrics.unavailable) throw new Error(metrics.unavailable);
   return { runId, elapsedMs, checkpoint: submission.checkpoint, scorer: tools.scorer, quality: file("quality.json") };
 }
 

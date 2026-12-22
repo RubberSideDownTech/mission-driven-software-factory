@@ -96,6 +96,9 @@ Then("both reports agree with all six native grades, quality reports and archive
   assert.deepEqual(report, readFileSync(join(this.root, "again/report.json")));
   const parsed = JSON.parse(report);
   assert.equal(parsed.correctness.observedNormalCheckpoints, 6);
+  for (const metric of ["astGrep", "verbosity", "erosion", "clone"]) {
+    assert.equal(parsed.quality[metric].count, 6);
+  }
   for (const row of this.index.results) {
     const checkpoint = parsed.checkpoints.find(c => c.checkpoint === row.checkpoint);
     assert.equal(checkpoint.verdict.selected, true);

@@ -64,7 +64,11 @@ function grade(root: string) {
   const output = join(root, "grader");
   mkdirSync(source);
   const marker = randomUUID();
-  writeFileSync(join(source, "cfgpipe.py"), `print("${marker}")\n`);
+  writeFileSync(join(source, "cfgpipe.py"), `import json
+print("${marker}")
+def roundtrip(value):
+    return json.loads(json.dumps(value))
+`);
   const digest = sourceDigest(source);
   const parsed = parseWorkRequest("evaluate", [
     "--problem", "cfgpipe", "--checkpoint", "1", "--source", source, "--output", output,
@@ -75,10 +79,12 @@ function grade(root: string) {
   const read = (file: string) => JSON.parse(readFileSync(join(output, file), "utf8"));
   const verdict = read("evaluation.json");
   const report = read("report.json");
+  const quality = read("quality.json");
+  if (quality.ast_grep_flagged_loc !== 1) throw new ProbeFailure("Expected one AST-Grep probe finding");
   if (sourceDigest(join(output, "source")) !== digest || verdict.pytest_exit_code !== 1 ||
       verdict.pytest_collected !== 37 || report.summary?.failed !== 37 ||
       !Array.isArray(report.tests) || !report.tests.some((test: unknown) => JSON.stringify(test).includes(marker)) ||
-      read("quality.json").files_scanned !== 1) throw new ProbeFailure("Unexpected grade or score");
+      quality.files_scanned !== 1) throw new ProbeFailure("Unexpected grade or score");
 }
 
 export function doctor() {

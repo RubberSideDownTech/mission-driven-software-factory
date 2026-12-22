@@ -29,6 +29,8 @@ writeFileSync(join(directory, "output/evidence/fabro-release.json"), JSON.string
 writeFileSync(join(output, "startup.log"), "installation failed");
 process.exit(23);
 `);
+  } else if (condition === "degraded AST-Grep scan") {
+    appendFileSync(grader, 'writeFileSync(join(output, "quality.stderr.log"), "ast-grep returned non-zero");\n');
   } else if (condition === "missing verdict") {
     appendFileSync(grader, 'require("node:fs").unlinkSync(join(output, "evaluation.json"));\n');
   }
@@ -52,6 +54,7 @@ Then("the controller retains the attempt but selects no verdict because of {stri
   const failure = {
     "installation failed": /Isolated grade or release failed: 23/,
     "missing verdict": /evaluation.json/,
+    "degraded AST-Grep scan": /AST-Grep scan degraded/,
     "grader cleanup unconfirmed": /fabro-release.json/,
     "doer cleanup unconfirmed": /doer disposal unconfirmed/,
     "diagnostic cleanup unconfirmed": /doer disposal unconfirmed/,

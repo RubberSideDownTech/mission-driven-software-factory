@@ -44,7 +44,8 @@ outside Git worktrees (default: system temporary directory).
 
 Reads the pinned plan, checks Fabro version and workflow preflight, and
 runs one real isolated grade and score of a temporary synthetic Python
-non-solution at checkpoint 1. The grader can consume resources even if
+non-solution at checkpoint 1. Its known AST-Grep finding must be detected.
+The grader can consume resources even if
 other checks fail. No doer or model call. Temporary probes are removed.
 Prints each result and follow-up checks. Does not certify isolation,
 billing controls, remote registration, credentials or later checkpoints.
@@ -175,7 +176,10 @@ The source is not changed. Measurements and grading evidence are retained
 under <output>. On completion the command prints that location. The retained
 source/ contains the graded files; submission.json identifies the requested
 target. evaluation.json and report.json are native SCB outputs, quality.json
-is the raw scorer report, and tools.json identifies the tools used. Logs and
+is the raw scorer report, and tools.json identifies the tools used.
+Provide sg and ast-grep in the scorer environment bin directory. Scorer
+diagnostics in quality.stderr.log or incomplete metrics stop the grade.
+Logs and
 uv-guard.jsonl record execution. An operational failure may leave partial
 evidence; those files do not imply a completed grade.
 

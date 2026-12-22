@@ -5,15 +5,15 @@ import {
   rmSync, statSync, writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { delimiter, dirname, join } from "node:path";
+import { qualityMetrics, scorer as qualityScorer } from "../../scb-analysis/quality.ts";
 import { directoryLocation, isWithin } from "../../scb-analysis/paths.ts";
 import { catalogRevision } from "./problems.ts";
 import type { WorkRequest } from "./request.ts";
 import { prepareGuardedUv } from "./guarded-uv.ts";
 
 export const evaluatorRevision = "de70a479acce7b565d2d0c772f48d7c881c15510";
-const scorerVersion = "0.1.3";
-const scoreOptions = ["check", "--report", "--include-all"];
+const { version: scorerVersion, options: scoreOptions } = qualityScorer;
 type Request = Extract<WorkRequest, { command: "evaluate" }>;
 
 class InvalidInput extends Error {}
@@ -235,12 +235,17 @@ function grade(request: Request, source: string, output: string, work: string, c
   if (!exists(join(output, "report.json"))) throw new Error("SCB did not return the native test report");
 
   const quality = join(output, "quality.json");
-  const scoring = runLogged(scorer, [...scoreOptions, scorerInput], context, quality, join(output, "quality.stderr.log"));
+  const diagnostics = join(output, "quality.stderr.log");
+  const scorerBin = dirname(scorer);
+  for (const tool of ["sg", "ast-grep"]) accessSync(join(scorerBin, tool), constants.X_OK);
+  const scoring = runLogged(scorer, [...scoreOptions, scorerInput], {
+    cwd: work, env: { ...env, PATH: scorerBin + delimiter + env.PATH },
+  }, quality, diagnostics);
   if (scoring.error) throw scoring.error;
   if (scoring.status !== 0) throw new Error(`SCB quality scorer stopped (${scoring.signal ?? scoring.status})`);
-  if (!object(JSON.parse(readFileSync(quality, "utf8")))) {
-    throw new Error("SCB quality scorer did not return a JSON report");
-  }
+  const report = object(JSON.parse(readFileSync(quality, "utf8"))) ?? null;
+  const metrics = qualityMetrics(report, readFileSync(diagnostics, "utf8"));
+  if (metrics.unavailable) throw new Error(metrics.unavailable);
 }
 
 export function requireOfflineGrader(): void {
