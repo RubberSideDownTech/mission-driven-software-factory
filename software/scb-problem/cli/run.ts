@@ -165,8 +165,8 @@ export async function runOffline(request: RunRequest, mode: RunMode): Promise<Re
         if (grading.kind === "isolated") {
           stage = "attempt retention";
           retainAttempt(attempt, attemptId);
-          if (fabroLab && result.snapshot) {
-            stage = "doer disposal";
+          if (fabroLab) {
+            stage = "doer disposal unconfirmed; reconcile the attempt before retrying";
             recordFabroRelease(result.evidence, disposed, "doer");
           }
         }

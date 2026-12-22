@@ -34,4 +34,8 @@ for i in 1 2 3 4 5 6; do
 done
 ```
 
+As an alternative to the manual commands, from `software/scb-problem/fabro-grade/` use
+`SCB_COMMISSION=approved ../../node_modules/.bin/cucumber-js --require commission.steps.cjs commission.feature`
+only with approval for the same live work. It prints the private results path. Do not run both for a single budget. The test checks receipts; independently verify provider inventory.
+
 Doctor starts a billable grader, not a model. The run can spend six model attempts and six grades. Require six distinct doer and six distinct grader worker identities, matching native reports and scores, confirmed cleanup and repeatable analysis. Verify from a relocated private copy after disposal. Preserve the whole trial privately before rebuilding. A stopped run can still be analyzed; it is not a successful commissioning run.
