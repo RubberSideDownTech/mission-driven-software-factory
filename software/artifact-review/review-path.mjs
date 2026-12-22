@@ -28,7 +28,7 @@ function notebookFamily(name, directory, specName) {
 export const reviewFamilies = [
   notebookFamily('notebook', 'entries', 'entry_spec.md'),
   notebookFamily('experiments', 'experiments', 'experiment_spec.md'),
-  {name: 'decisions', spec: decisionSpecPath, matches: isDecisionRecord, parse: reviewContract},
+  {name: 'decisions', spec: decisionSpecPath, matches: isDecisionRecord, parse: decisionContract},
   {name: 'stories', spec: 'stories/story_spec.md', parse: reviewContract, matches: path =>
     /^stories\/[^/]+\.md$/.test(path) && path !== 'stories/README.md' && !path.endsWith('_spec.md')},
   singleDocument('domain/glossary', reviewContract),
@@ -95,10 +95,57 @@ function legacyReview(requirements, spec) {
   };
 }
 
+function numberedContract(lines) {
+  const inputs = [], declarations = [], structural = [];
+  for (const line of lines) {
+    if (!line.trim()) continue;
+    const input = /^- input: (peers|domain\/[\w-]+\.md)$/.exec(line);
+    const rule = /^- \[(R[1-9]\d*)\] (\S.*)$/.exec(line);
+    const check = /^- check: nonempty (R[1-9]\d*)$/.exec(line);
+    if (input) inputs.push(input[1]);
+    else if (check) structural.push(check[1]);
+    else if (rule) {
+      const [, id, text] = rule;
+      if (declarations.some(d => d.id === id)) throw Error(`duplicate requirement: ${id}`);
+      declarations.push({id, text, kind: 'rule'});
+    } else throw Error('expected a numbered requirement or input under ## Requirements');
+  }
+  if (!declarations.length) throw Error('no numbered requirements');
+  const checks = structural.map(id => {
+    const rule = declarations.find(d => d.id === id);
+    if (!rule) throw Error(`unknown check requirement: ${id}`);
+    return {requirement: `${id} ${rule.text}`, evaluate: (_, artifact) => {
+      if (!artifact.trim()) return {evidence: 'Empty artifact: all required content is missing.', change: rule.text};
+    }};
+  });
+  return {inputs, declarations, checks};
+}
+
+export function decisionContract(spec) {
+  const lines = spec.split(/\r?\n/);
+  let fence = '', heading = -1, legacy = false;
+  for (const [i, line] of lines.entries()) {
+    if (fence) {
+      if (closesFence(line, fence)) fence = '';
+      continue;
+    }
+    if (line === '## Requirements') {
+      if (heading !== -1) throw Error('duplicate numbered requirements section');
+      heading = i;
+    }
+    if (line === '```review-contract') legacy = true;
+    fence = openingFence(line) ?? '';
+  }
+  if (heading === -1) return reviewContract(spec);
+  if (legacy) throw Error('Conflicting review contracts');
+  return numberedContract(lines.slice(heading + 1));
+}
+
 function reviewContract(spec) {
+  const lines = spec.split(/\r?\n/);
   const inputs = [], checks = [], declarations = [];
   let openingLine = 0, inside = false, exampleFence = '';
-  for (const [i, line] of spec.split(/\r?\n/).entries()) {
+  for (const [i, line] of lines.entries()) {
     const id = `L${i + 1}`;
     if (inside) {
       if (line === '```') { inside = false; continue; }
@@ -107,6 +154,7 @@ function reviewContract(spec) {
       const declaration = /^(question|rule): (\S.*)$/.exec(line);
       const check = /^check: ([\w-]+) \| (\S.*)$/.exec(line);
       if (input) inputs.push(input[1]);
+      else if (line === 'input: peers') inputs.push('peers');
       else if (declaration) declarations.push({id, kind: declaration[1], text: declaration[2]});
       else if (check) {
         const [, key, text] = check;
@@ -148,7 +196,7 @@ function storyUuidMismatch(path, artifact) {
   }
 }
 
-export async function reviewPath(root, path, files, judge) {
+export async function reviewPath(root, path, files, judge, context) {
   const source = reviewSource(path, files);
   if (!files.has(path)) return;
   const spec = source?.spec ?? reviewFamilies.find(f => f.matches(path))?.spec;
@@ -162,14 +210,25 @@ export async function reviewPath(root, path, files, judge) {
     const requirements = document(root, spec);
     subject.specSha256 = digest(requirements);
     const {inputs, checks = [], declarations} = source.parse(requirements, spec);
-    const companions = companionDocuments(root, inputs, files);
+    const peers = inputs.includes('peers')
+      ? [...files.keys()].filter(other => other !== path && source.matches(other)).sort()
+      : undefined;
+    const paths = inputs.flatMap(input => input === 'peers' ? peers : [input]);
+    const companions = companionDocuments(root, paths, files);
     subject.companionSha256 = Object.fromEntries(Object.entries(companions).map(([name, text]) => [name, digest(text)]));
     for (const {evaluate, requirement} of checks) {
       const mismatch = evaluate(path, artifact);
       if (mismatch) return {...subject, result: {verdict: 'FAILED', findings: [{requirement, ...mismatch}]}};
     }
     if (!declarations.length) return {...subject, result: {verdict: 'PASSED'}};
-    const assessment = await judge({path, spec: requirements, artifact, companions}, declarations);
+    const state = {path, spec: requirements, artifact, companions};
+    if (peers) {
+      state.peers = peers;
+      const peerApproval = Object.fromEntries(peers.map(p => [p, context?.peerApproval?.[p] ?? 'unknown']));
+      state.context = {...context, peerApproval};
+    } else if (context) state.context = context;
+    if (state.context) subject.contextSha256 = digest(JSON.stringify(state.context));
+    const assessment = await judge(state, declarations);
     let result;
     try { result = structuredClone(assessment); }
     catch { throw Error('Invalid reviewer result: expected plain review data'); }

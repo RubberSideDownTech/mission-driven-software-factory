@@ -5,6 +5,7 @@ import { relative, resolve, sep } from 'node:path';
 import { reviewFamilies, reviewPath } from '../../software/artifact-review/review-path.mjs';
 import { conflictingEdit, isArtifactReviewPath, review, snapshot } from '../../software/artifact-review/review.mjs';
 import { makeJevJudge } from '../../software/artifact-review/jev-judge.ts';
+import { makeReasoningJudge } from '../../software/artifact-review/reasoning-judge.ts';
 
 function repositoryRoot(cwd: string) {
   return realpathSync(execFileSync('git', ['rev-parse', '--show-toplevel'], {cwd, encoding: 'utf8'}).trimEnd());
@@ -24,14 +25,22 @@ export default function register(pi: ExtensionAPI) {
   for (const family of reviewFamilies) pi.registerCommand(`review-${family.name}`, {
     description: `Review ${family.name} against its artifact spec (advisory)`,
     handler: async (args, ctx) => {
-      if (args.trim()) { ctx.ui.notify(`Usage: /review-${family.name}`, 'warning'); return; }
+      const selection = args.trim();
+      const target = selection.match(/^(jev|reasoning) (decisions\/\d{4}-[^/]+\.md)$/);
+      if (selection && (family.name !== 'decisions' || !target || !family.matches(target[2]))) {
+        const usage = family.name === 'decisions' ? ' [jev|reasoning decisions/NNNN-name.md]' : '';
+        ctx.ui.notify(`Usage: /review-${family.name}${usage}`, 'warning');
+        return;
+      }
       const lines: string[] = [];
       const records = [];
       try {
         const root = repositoryRoot(ctx.cwd);
         const files = snapshot(root);
-        const judge = makeJevJudge(ctx.modelRegistry);
-        for (const path of [...files.keys()].filter(family.matches).sort()) {
+        const judge = target?.[1] === 'reasoning' ? makeReasoningJudge(ctx.modelRegistry) : makeJevJudge(ctx.modelRegistry);
+        if (target && !files.has(target[2])) throw Error('Selected decision unavailable');
+        const paths = target ? [target[2]] : [...files.keys()].filter(family.matches).sort();
+        for (const path of paths) {
           const record = await reviewPath(root, path, files, judge);
           if (record) { records.push(record); lines.push(...recordArtifact(record, true)); }
         }

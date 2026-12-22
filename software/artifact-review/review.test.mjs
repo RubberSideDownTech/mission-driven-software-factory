@@ -578,6 +578,35 @@ test('decision-only edit supplies unchanged review inputs; missing input preclud
   assert.match(reports[1], /Incomplete: required review input unavailable: domain\/references\.md/);
 });
 
+test('decision review compares the other records, not itself or unrelated notes', async t => {
+  const root = mkdtempSync(join(tmpdir(), 'pi-decision-fit-'));
+  t.after(() => rmSync(root, {recursive: true, force: true}));
+  execFileSync('git', ['init', '-q', root]);
+  mkdirSync(join(root, 'decisions'));
+  const put = (path, text) => writeFileSync(join(root, path), text);
+  const path = 'decisions/0001-first.md', peer = 'decisions/0002-next.md';
+  put('decisions/decision_spec.md', '## Requirements\n- input: peers\n- [R1] Avoid duplicates.');
+  put('decisions/notes.md', 'Unrelated');
+  put(path, 'First');
+  const calls = [];
+  const judge = state => {
+    calls.push(state.companions);
+    return {verdict: 'PASSED'};
+  };
+  const first = snapshot(root);
+  assert.equal((await reviewPath(root, path, first, judge)).result.verdict, 'PASSED');
+  put(peer, 'Second');
+  const peers = snapshot(root);
+  const [added] = await review(root, first, peers, judge);
+  assert.equal(added.result.verdict, 'PASSED');
+  const direct = await reviewPath(root, path, peers, judge);
+  assert.deepEqual(calls, [{}, {[path]: 'First'}, {[peer]: 'Second'}]);
+  assert.deepEqual(direct.companionSha256, {[peer]: createHash('sha256').update('Second').digest('hex')});
+  rmSync(join(root, peer));
+  assert.match((await reviewPath(root, path, peers, judge)).result.incomplete, /required review input decisions\/0002-next/);
+  assert.equal(calls.length, 3);
+});
+
 test('invalid decision contract stops before Jev; it is not an artifact mismatch', async t => {
   const root = mkdtempSync(join(tmpdir(), 'pi-invalid-contract-'));
   t.after(() => rmSync(root, {recursive: true, force: true}));
