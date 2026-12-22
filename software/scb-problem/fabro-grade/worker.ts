@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { cpSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { parseWorkRequest } from "../cli/request.ts";
 import { messageLimit, pack, unpack } from "./tree.ts";
@@ -21,7 +21,13 @@ const evaluation = spawnSync("/opt/scb-job/software/scb-problem/scb", ["evaluate
     SCB_WRITE_GUARD: "/opt/scb-lab/guard", UV_CACHE_DIR: join(root, "cache"), SCB_OFFLINE_GRADER: "1",
   },
 });
-if (evaluation.error || evaluation.status !== 0) throw new Error("SCB evaluation or scoring failed");
+if (evaluation.error || evaluation.status !== 0) {
+  for (const log of ["evaluation.stdout.log", "evaluation.stderr.log", "quality.stderr.log"]) {
+    const path = join(root, "grade", log);
+    if (existsSync(path)) console.error(log + ": " + readFileSync(path, "utf8").slice(-4096));
+  }
+  throw new Error("SCB evaluation or scoring failed");
+}
 const report = JSON.stringify(pack(join(root, "grade")));
 if (Buffer.byteLength(report) > messageLimit) throw new Error("Grade package exceeds transfer limit");
 writeFileSync("scb-result.json", report, { flag: "wx", mode: 0o600 });

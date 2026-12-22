@@ -82,7 +82,7 @@ function copyTree(from: string, to: string, env: NodeJS.ProcessEnv): void {
   }
 }
 
-function* chunksOf(file: string): Generator<Buffer> {
+export function* chunksOf(file: string): Generator<Buffer> {
   const fd = openSync(file, "r");
   const bytes = Buffer.alloc(chunkSize);
   try {

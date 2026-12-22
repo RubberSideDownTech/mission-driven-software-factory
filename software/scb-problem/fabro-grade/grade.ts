@@ -1,11 +1,12 @@
 #!/usr/bin/env bun
-import { spawnSync } from "node:child_process";
+import { execFile, spawnSync } from "node:child_process";
+import { promisify } from "node:util";
 import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createUnstartedRun, type CommandRecord } from "../../available-assembly-lines/plain-doer/fabro-mcp.ts";
 import { disposeRun } from "../../available-assembly-lines/plain-doer/disposal.ts";
-import { uploadTransfer } from "../../available-assembly-lines/plain-doer/transfer.ts";
+import { uploadGrade } from "./upload.ts";
 import { parseWorkRequest, type WorkRequest } from "../cli/request.ts";
 import { stage } from "./setup.ts";
 import { unpack } from "./tree.ts";
@@ -70,22 +71,22 @@ async function run(work: string, request: Extract<WorkRequest, { command: "evalu
     call(["start", runId]);
     record("started");
     const endUpload = performance.now() + 315000;
-    let connected = false;
-    uploadTransfer(transfer, work, (local, remote) => {
+    await uploadGrade(transfer, work, async (local, remote, first) => {
       for (;;) {
         const time = Math.floor(endUpload - performance.now());
         if (time <= 0) throw new Error("Startup transfer deadline reached");
         try {
-          call(["sandbox", "cp", local, runId + ":" + remote], Math.min(time, 15000));
-          connected = true;
+          await promisify(execFile)("fabro", ["sandbox", "cp", local, runId + ":" + remote], {
+            cwd: work, env, timeout: Math.min(time, 15000), killSignal: "SIGKILL",
+          });
           break;
         } catch {
-          if (connected) throw new Error("Grader transfer failed");
+          if (!first) throw new Error("Grader transfer failed");
           const [state] = JSON.parse(call(["inspect", "--json", runId]));
           if (state?.run_id !== runId || !["starting", "running", "submitted"].includes(state.status?.kind)) {
             throw new Error("Grader did not acquire the sandbox");
           }
-          Bun.sleepSync(300);
+          await Bun.sleep(300);
         }
       }
     });
