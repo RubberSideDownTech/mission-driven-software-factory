@@ -5,7 +5,7 @@ import { Transfer } from "../../available-assembly-lines/plain-doer/transfer.ts"
 import { messageLimit, pack } from "./tree.ts";
 import type { WorkRequest } from "../cli/request.ts";
 
-export function checkRuntime(directory = "/opt") {
+export function checkRuntime(directory = process.env.SCB_FABRO_RUNTIME ?? "/opt") {
   const runtime = join(directory, "grade.tar.xz");
   const digest = readFileSync(join(directory, "grade.sha256"), "utf8").split(" ")[0];
   const size = Number(readFileSync(join(directory, "grade.kib"), "utf8"));
@@ -18,7 +18,7 @@ export function checkRuntime(directory = "/opt") {
 }
 
 export function stage(work: string, request: Extract<WorkRequest, { command: "evaluate" }>, env: NodeJS.ProcessEnv,
-  directory = "/opt") {
+  directory = process.env.SCB_FABRO_RUNTIME ?? "/opt") {
   const { digest, size } = checkRuntime(directory);
   const { problem, checkpoint, source } = request;
   const data = JSON.stringify({ problem, checkpoint: String(checkpoint), source: pack(source) });

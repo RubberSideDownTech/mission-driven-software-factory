@@ -10,7 +10,7 @@ test "$(id -u)" = 0
 test "$(df -Pk /opt | awk 'END {print $4}')" -ge "$required"
 test ! -e /opt/scb-lab
 test ! -e /opt/scb-job
-for tool in setpriv tar xz sha256sum git timeout; do command -v "$tool" >/dev/null; done
+for tool in unshare ip gcc setpriv tar xz sha256sum git timeout; do command -v "$tool" >/dev/null; done
 mkdir -p "$inbox"
 chmod 700 "$inbox"
 trap 'rm -rf "$inbox"' EXIT
@@ -27,6 +27,10 @@ tar -xf "$inbox/package.tar" -C "$inbox" --no-same-owner
 rm "$inbox/package.tar"
 printf '%s  %s\n' "$runtime" "$inbox/grade.tar.xz" | sha256sum -c -
 tar -xJpf "$inbox/grade.tar.xz" -C /opt --no-same-owner
+if ! test -x /opt/scb-lab/guard; then
+  gcc -Wall -Werror -O2 /opt/scb-lab/guard.c -o /opt/scb-lab/guard
+  chmod 755 /opt/scb-lab/guard
+fi
 mkdir -m 755 /opt/scb-job
 tar -xf "$inbox/cli.tar" -C /opt/scb-job --no-same-owner
 chmod -R a+rX /opt/scb-job
@@ -36,9 +40,14 @@ result=$(mktemp -d /tmp/scb-result.XXXXXXXX)
 chown 65534:65534 "$result"
 (
   cd "$result"
-  exec setpriv --reuid=65534 --regid=65534 --clear-groups --no-new-privs \
-    env -i HOME=/tmp TMPDIR=/tmp PATH=/opt/scb-lab/bin:/usr/local/bin:/usr/bin:/bin \
-    /opt/scb-lab/bin/bun /opt/scb-job/software/scb-problem/fabro-grade/worker.ts
+  exec unshare --net -- sh -ec '
+    ip link set lo up
+    links=$(ip -o link show)
+    test "$(printf "%s\\n" "$links" | cut -d: -f2)" = " lo"
+    exec setpriv --reuid=65534 --regid=65534 --clear-groups --no-new-privs \
+      env -i HOME=/tmp TMPDIR=/tmp PATH=/opt/scb-lab/bin:/usr/local/bin:/usr/bin:/bin \
+      /opt/scb-lab/bin/bun /opt/scb-job/software/scb-problem/fabro-grade/worker.ts
+  '
 )
 test -f "$result/scb-result.json"
 test ! -L "$result/scb-result.json"

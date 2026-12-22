@@ -70,7 +70,11 @@ export function invokeGrader(
     "evaluate", "--problem", problem, "--checkpoint", String(checkpoint),
     "--source", source, "--output", output,
   ], {
-    cwd, env: { PATH: process.env.PATH }, timeout: 720_000, killSignal: "SIGKILL",
+    cwd, env: {
+      PATH: process.env.PATH,
+      ...(executable.path === join(import.meta.dir, "../fabro-grade/grade.ts") && process.env.SCB_FABRO_RUNTIME
+        ? { SCB_FABRO_RUNTIME: process.env.SCB_FABRO_RUNTIME } : {}),
+    }, timeout: 720_000, killSignal: "SIGKILL",
     stdio: ["ignore", "ignore", "inherit"],
   });
   const elapsedMs = Math.round(performance.now() - start);

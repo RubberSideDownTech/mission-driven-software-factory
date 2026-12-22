@@ -13,7 +13,7 @@ if (!parseWorkRequest("evaluate", args).ok) throw new Error("Invalid evaluation 
 unpack(source, join(root, "source"));
 cpSync("/opt/scb-lab/seed", join(root, "cache"), { recursive: true, verbatimSymlinks: true });
 const evaluation = spawnSync("/opt/scb-job/software/scb-problem/scb", ["evaluate", ...args], {
-  cwd: root, timeout: 420_000, killSignal: "SIGKILL", stdio: "ignore",
+  cwd: root, timeout: 420_000, killSignal: "SIGKILL", stdio: ["ignore", "ignore", "inherit"],
   env: {
     PATH: "/opt/scb-lab/bin:/opt/scb-lab/python/bin:/usr/local/bin:/usr/bin:/bin",
     HOME: root, TMPDIR: root, SCB_ROOT: "/opt/scb-lab/scb", SCB_CHECK_VENV: "/opt/scb-lab/check",
