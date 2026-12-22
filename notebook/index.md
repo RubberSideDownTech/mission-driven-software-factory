@@ -20,6 +20,7 @@ The dated notes preserve questions and sources from before publication. The Dece
 
 | If you need to decide… | Start here |
 |---|---|
+| What should the research assistant bring to the steward? | [Second-brain research and implementation handoff](entries/2026-12-22-second-brain.md) |
 | Can we trust this comparison? | [What crossed a checkpoint?](entries/2026-12-19-lab-evidence.md) · [When should infrastructure change?](entries/2026-12-19-execution-and-recovery.md) |
 | Is another constraint worthwhile? | [Minimum sufficient constraints](entries/2026-12-16-minimum-sufficient-constraints.md) · [What escaped review?](entries/2026-12-19-review-effectiveness.md) · [Proposed paired comparison](experiments/compose-review-loops.md) |
 | Who or what should do a check? | [Choosing compute](entries/2026-12-14-choosing-compute.md) · [Helping the writer or the reviewer?](entries/2026-12-19-specification-effectiveness.md) |
