@@ -18,7 +18,7 @@ export UV_HTTP_TIMEOUT=180 UV_CONCURRENT_DOWNLOADS=4 PATH="$base/bin:$PATH" UV_N
 (cd scb && uv export --locked --no-dev --no-emit-project --no-hashes > /tmp/evaluator-versions)
 uv venv --python 3.12.12 scb/.venv
 uv pip install --python scb/.venv/bin/python -c /tmp/evaluator-versions \
-  docker pandas pyarrow ujson typer pydantic-settings omegaconf structlog litellm python-dotenv \
+  networkx docker pandas pyarrow ujson typer pydantic-settings omegaconf structlog litellm python-dotenv \
   pytz pyyaml-include universal-pathlib tree-sitter-language-pack mini-swe-agent plotly \
   gitpython rich radon deepdiff tabulate isort pyyaml toml aiofiles tenacity jsonschema
 uv pip install --python scb/.venv/bin/python --no-deps -e ./scb
