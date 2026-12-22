@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { pack, unpack } from "./tree.ts";
@@ -16,6 +16,28 @@ test("Fabro AC-2: preserve binary files, modes and empty directories", () => {
     assert.deepEqual(pack(output), pack(source));
     symlinkSync("file", join(source, "link"));
     assert.throws(() => pack(source));
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("Fabro AC-4: collect a grade alongside the controller's existing evidence", () => {
+  const root = mkdtempSync(join(tmpdir(), "grade-output-"));
+  try {
+    const receipts = ["fabro-grade.jsonl", "fabro-release.json"];
+    for (const name of receipts) writeFileSync(join(root, name), "original");
+    const directory = { path: "", bytes: null, mode: 448 };
+    const file = { path: "evaluation.json", bytes: "e30=", mode: 384 };
+    expectInvalid([file]);
+    expectInvalid([directory, directory]);
+    expectInvalid([directory, { ...file, path: receipts[0] }]);
+    unpack([directory, file, { ...directory, path: "source" }], root, receipts);
+    assert.equal(readFileSync(join(root, file.path), "utf8"), "{}");
+    for (const name of receipts) assert.equal(readFileSync(join(root, name), "utf8"), "original");
+    expectInvalid([directory]);
+    function expectInvalid(entries: unknown) {
+      assert.throws(() => unpack(entries, root, receipts));
+    }
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

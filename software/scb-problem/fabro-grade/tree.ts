@@ -30,10 +30,10 @@ export function pack(root: string) {
 export function unpack(entries: unknown, root: string, receipts: readonly string[] = []) {
   if (!Array.isArray(entries) || !entries.length) throw new Error("Missing grader tree");
   const directories = new Map<string, number>();
-  for (const entry of entries) {
+  for (const [index, entry] of entries.entries()) {
     const { path, mode, bytes } = entry;
     if (typeof path !== "string" || !Number.isInteger(mode) || mode < 0 || mode > 0o777 ||
-        (directories.size === 0 ? path !== "" || bytes !== null :
+        (index === 0 ? path !== "" || bytes !== null :
           path.split("/").some(part => !part || part === "." || part === ".." || part.includes("\0")))) {
       throw new Error("Invalid grader entry");
     }
