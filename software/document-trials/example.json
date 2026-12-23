@@ -1,0 +1,20 @@
+{
+  "spec": "../../decisions/decision_spec.md",
+  "author": "gpt-6.2-sol",
+  "reviewer": "gpt-6-luna",
+  "workflows": ["jev", "reasoning", "hybrid"],
+  "repetitions": 1,
+  "maxRepairs": 2,
+  "companions": {
+    "domain/glossary.md": "# Terms\nNo specialized terms in this exercise.",
+    "domain/references.md": "# References\nNo external models were adopted."
+  },
+  "peers": {},
+  "cases": [
+    {
+      "path": "decisions/0042-store-retirement.md",
+      "intent": "Keep the original store until an operator has restored the export in an empty environment AND retrieved a representative record from that restored copy. Both are permanent, binding release conditions. Successful verification permits but does not compel retirement.",
+      "facts": "A readable export may not restore usable records. Keeping the original preserves a fallback. Testing a restore consumes temporary storage for a second environment. No pilot, rollout instructions or research claims."
+    }
+  ]
+}

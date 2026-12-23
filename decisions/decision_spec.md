@@ -1,59 +1,45 @@
-# Writing and reviewing living decision records
+# Write and review a living decision
 
-A decision record tells a builder, mission contributor or agent what the factory chooses **now**, why, and what trade-offs it accepts. A reader should not need to reconstruct a chain of past decisions to act correctly.
+A decision tells readers what to do now and why. Use this same document and evidence revision for drafting and review. The numbered requirements govern the record. Advice, examples and supporting facts are not additional obligations.
 
-## Choose the right artifact
+## Before assigning a number
 
-| What do we need to preserve? | Where it belongs |
-| --- | --- |
-| A consequential commitment that guides future work | Decision record |
-| An outcome to deliver or procedure to follow | Story or implementation documentation |
-| A hypothesis and how to test it | Experiment brief |
-| What we observed, including surprises | Lab notebook |
-| What the accumulated evidence supports | Compiled truth |
+Separate the commitments from the proposed implementation. Compare each with the closest approved choice. What could someone do differently if this choice took effect? Would that still matter if the implementation were replaced?
 
-A commitment can be made under uncertainty. “Require independent review because a second reader can challenge assumptions” is a choice. “Will adding a second review reduce defects?” is a research question.
+- If nothing changes, cite the existing record. Amend it in place for a revised understanding of the same choice. Reconcile references if the choice no longer applies.
+- Put procedures with the implementation, intended outcomes in stories, hypotheses in experiment briefs, observations in the lab notebook and supported conclusions in compiled truth.
+- For example, organizing evidence into folders need not change what readers can conclude. Requiring another laboratory to reproduce a result before release could block an otherwise acceptable release.
 
-## Write the record
+At handoff, report the nearest rule, distinguishing action and destination separately from writing quality. Compare the agreed intent with the approved baseline. A peer draft signals possible overlap, not approval. If its status changes the answer and isn't known, the comparison is incomplete. A document pass alone cannot establish fit.
 
-Use `decisions/NNNN-short-title.md` and start with `# DR-NNNN: <choice in plain language>`. Aim for about one page. Prefer a diagram when it clarifies relationships or a table when it makes trade-offs easier to compare.
+## Writing and handoff
 
-| Section | Reader's question |
-| --- | --- |
-| Context | What problem or constraint makes this choice matter? What do we know and what are we assuming? |
-| Decision | What must future work honor, and why? If a serious alternative was considered, why not choose it? |
-| Consequences | What do we gain and what does it cost or put at risk? |
-| Revisit when (optional) | What observation or changed condition would make us reconsider? |
+Use `decisions/NNNN-short-title.md`. Aim for one page. A table can help readers compare cases. Revisit when is optional. Keep the reasoning about where to file the choice out of the record.
 
-## Change the baseline
+Decisions are [Tier 2](../domain/charter.md#4-artifact-authority-tiers). Preserve numbers on amendment. For an independent choice, check Git history including removed records and use the next unused four-digit number. Never recycle identifiers. In the commit explain what prompted the change and why the previous choice no longer fits. Link available evidence. Preserve historical evidence as recorded.
 
-Decision records are [Tier 2](../domain/charter.md#4-artifact-authority-tiers). Agents can draft changes. Only a human can approve the specific revision for integration into `main`. A passing review is not approval. Existing proposals require human disposition; removing metadata does not approve them.
+Check history, commit rationale, approval, references and diagram rendering separately at handoff. The reviewer of submitted text alone cannot establish those facts. Identify checks not performed. Existing proposals require human disposition; Git authorship and passing review are not approval. Only a human can approve the exact revision for integration.
 
-- **Same choice, revised understanding:** amend the record in place and retain its number.
-- **Independent choice:** use the next unused four-digit number. Check Git history, including removed records; never recycle an identifier.
-- **Choice no longer applies:** propose removal and reconcile current references. Preserve historical evidence as recorded.
+## Review
 
-Use Git for authorship, timing and prior versions. In the commit message for a consequential change, explain what prompted it and why the previous understanding changed. Link supporting evidence when available. The record itself must still explain the current rationale.
+Use the [shared format](../software/artifact-review/guide.md#contract-format). Review the submitted text as it would read on main, not the drafting process. Peers are comparison material, not evidence of approval unless explicitly verified. Do not infer approval from filenames, links or presence. Missing required inputs or two plausible readings that change the verdict block assessment. Identify the missing input or question instead of inventing a correction. An omitted obligation in the record is a defect, not an unavailable input.
 
-Check history, approval, commit rationale, references and rendering of diagrams at handoff using the relevant repository state. A reviewer given only a record and its companions cannot establish these facts. Identify any checks not performed; do not infer approval from Git authorship.
+## Requirements
 
-## Review contract
+- input: domain/glossary.md
+- input: domain/references.md
+- input: peers
+- check: nonempty R2
 
-Use the [shared review format](../software/artifact-review/guide.md#contract-format). Review the candidate as it would read on `main`, not as a report of the drafting process. An unavailable required input means an incomplete assessment, not a defect in the record.
-
-```review-contract
-input: domain/glossary.md
-input: domain/references.md
-
-rule: State one current consequential choice. Move an unanswered research question or trial plan without a lasting commitment to an experiment brief.
-rule: Match the four-digit decision number in the filename and heading. Include Context, Decision and Consequences. Revisit when is optional.
-rule: Omit record metadata fields Status, Date and Decider and supersession chains. Explain the current choice directly, without requiring the reader to follow earlier decisions.
-rule: Explain the problem, the chosen response and its rationale, including why a serious alternative was rejected if one is presented.
-rule: Explain the gain and the cost or risk of each material trade-off in terms a newcomer can understand.
-rule: Keep pilot instructions, temporary exceptions and rollout checks out of the record. Put them in the story or experiment brief, and put run observations in the lab notebook. A brief example, evidence summary or link is fine when it explains the lasting choice without directing a trial.
-rule: State what implementations must honor without prescribing replaceable tools, hooks or wiring.
-rule: Distinguish evidence from assumptions and expected outcomes. Explain why cited research applies without presenting external findings as local validation.
-rule: Preserve the same permissions and outcomes in diagrams, tables and prose. Flag a path that permits a forbidden action, not an omission that leaves the meaning intact.
-rule: Use the glossary's meanings and link glossary-defined terms on first use. Identify any new shared meaning missing from the glossary or any missing link.
-rule: Credit adopted models and vocabulary in the references file, identifying the source and what the factory borrows or adapts. A supporting citation alone needs no entry.
-```
+- [R1] State exactly one current choice. Separate independent choices. Move unanswered research questions or trial plans without a choice to an experiment brief. This rule concerns the number of choices, not their durability.
+- [R2] Use the filename's four-digit number in the heading `# DR-NNNN: <choice>`. Correct a mismatch in the heading. Include Context, Decision and Consequences.
+- [R3] Omit metadata fields Status, Date and Decider and supersession chains. Explain the current choice without making readers reconstruct earlier decisions.
+- [R4] Explain the problem, response and rationale, including why a serious alternative was rejected if one is presented.
+- [R5] Explain the gain and material cost or risk of each trade-off of the decision itself in plain language. Use the supplied facts about the choice; a limitation of an illustrative example is not a trade-off of the decision.
+- [R6] Keep temporary arrangements out of standing decisions. Move pilot-only steps and rollout checklists to implementation documentation and run observations to the lab notebook. A permanent prerequisite is not a pilot instruction. Brief illustrations and links to evidence are fine.
+- [R7] Move replaceable layout, tool or wiring details to implementation documentation. A lasting constraint on what people may do belongs in a decision even if the implementation changes. Assess any separate policy alongside a layout on its own merits.
+- [R8] Distinguish evidence from assumptions and expected outcomes. Explain why cited research applies without presenting external findings as local validation.
+- [R9] Preserve permissions and outcomes across diagrams, tables and prose. Correct forbidden paths, not harmless omissions.
+- [R10] Check each shared term separately. For existing glossary terms, use the defined meaning and link the first use. For new shared meanings, request a glossary definition before requesting a link. Ordinary words do not require entries.
+- [R11] Credit models and vocabulary borrowed from external sources in the references file and identify what the factory borrows or adapts. A supporting citation alone needs no entry.
+- [R12] Only an overlapping peer triggers a comparison. No overlapping peer means no violation. If its approval is unknown and matters, assessment is incomplete. For an approved peer, cite it instead of duplicating its obligation, or amend it if the same choice changes. Compare permitted actions, not shared words.

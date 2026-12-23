@@ -20,6 +20,7 @@ The dated notes preserve questions and sources from before publication. The Dece
 
 | If you need to decide… | Start here |
 |---|---|
+| Can we trust a decision reviewer’s pass? | [Decision lab: what we measured and where to resume](entries/2026-12-22-decision-lab-handoff.md) |
 | Can we switch from Pi CLI to Roam? | [First launch and recovery checks after a rebuild](entries/2026-12-22-pi-roam.md) |
 | What should the research assistant bring to the steward? | [Second-brain research and implementation handoff](entries/2026-12-22-second-brain.md) |
 | Can we trust this comparison? | [What crossed a checkpoint?](entries/2026-12-19-lab-evidence.md) · [When should infrastructure change?](entries/2026-12-19-execution-and-recovery.md) |

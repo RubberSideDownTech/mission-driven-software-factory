@@ -10,7 +10,7 @@ Use the conversation as the source, including corrections, concrete examples and
 The request to draft authorizes supporting edits without a separate permission step. Before writing the story, compare the discussion (including any discovery playback) with the current glossary, references, decisions and related stories. Read the governing specs. Make the justified edits, not just a list of recommendations:
 
 - Update domain/glossary.md for new or changed shared meanings and domain/references.md for ideas actually adopted from external sources. Follow each artifact’s spec for required links.
-- Follow decisions/decision_spec.md for lasting choices. Draft an amendment to the same record when understanding changes, or a new record for an independent choice. Keep hypotheses distinct from commitments. Leave integration into main to explicit human approval.
+- Use [the decision specification](../../../decisions/decision_spec.md) to determine whether to cite, amend, create or propose removing a decision record. The same specification governs drafting and independent review.
 - Reconcile affected Proposed stories and link dependencies to the criteria that supply them. Overlap alone is not rejection. Record rejection only when the human decided it, preserving history.
 
 Leave unrelated files alone. Don't turn suggestions into agreed behavior. Surface conflicts with human-only artifacts or frozen criteria instead of editing them. Leave spec changes for a separate task with the human; never weaken a rule to pass review.
