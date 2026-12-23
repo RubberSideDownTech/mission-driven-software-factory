@@ -115,7 +115,7 @@ function validateRequest(e:Extract<Event,{kind:'request'}>, packet:Packet, revie
 type ResponseEvent = Extract<Event,{kind:'response'}>;
 type ResultEvent = Extract<Event,{kind:'generated'|'revision'|'assessment'}>;
 
-async function replayClassifications({plan,events}:Archive) {
+async function replayClassifications({plan,events,sealed}:Archive) {
   type Request = Extract<Event,{kind:'request'}>;
   const responses = new Map(events.filter(e=>e.kind==='response').map(e=>[e.call,e]));
   const groups = new Map<string,{pending:Request[]; assessment?:Extract<Event,{kind:'assessment'}>}>();
@@ -153,8 +153,11 @@ async function replayClassifications({plan,events}:Archive) {
       if (error===interrupted && !assessment && !pending.length) continue;
       if (error===interrupted) throw Error('Incomplete classifier evidence');
       const last=events.at(-1);
-      if (error!==mismatch && !assessment && !pending.length && last?.kind==='failure' &&
-          last.reason==='workflow-error' && last.trial===first.trial) continue;
+      const failed = last?.kind==='failure' && last.reason==='workflow-error';
+      const stoppedAfterReply = !sealed && last?.kind==='response' &&
+        last.role==='jev' && last.round===first.round;
+      if (error!==mismatch && !assessment && !pending.length && last?.trial===first.trial &&
+          (failed || stoppedAfterReply)) continue;
       throw error;
     }
   }

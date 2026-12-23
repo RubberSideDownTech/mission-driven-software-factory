@@ -18,6 +18,13 @@ Feature: Reconstruct a decision comparison — d9f74fc9-4da9-4d31-9947-8d03470c6
     And measured calls and usage match the journal separately from acceptance and correctness
     And each final artifact has a separate assessment tied to its exact text
 
+  Scenario: AC-3 AC-5 — Stop when the author returns the original text
+    Given the six planned decision trials in the private run
+    When I replay a copy with an unchanged author response and repair budget remaining
+    Then the hybrid forwards only non-passes for an independent assessment
+    And each revision follows the governing rejection and returns for fresh review
+    And the unchanged attempt is non-convergent without another review
+
   Scenario: AC-1 AC-5 — Distinguish invocation from operational failure
     When I request an invalid invocation and a missing archive
     Then the commands exit 2 and 1 respectively without creating a run

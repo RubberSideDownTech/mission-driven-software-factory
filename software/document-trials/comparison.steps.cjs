@@ -67,11 +67,11 @@ Given('the six planned decision trials in the private run',function () {
   this.events = readFileSync(join(root,'events.jsonl'),'utf8').trim().split('\n').map(line=>JSON.parse(line));
   assert.equal(this.plan.trials.length,6);
   this.home = mkdtempSync(join(tmpdir(),'audit-'));
-  this.inspect = (rows,tail='',scored=true) => {
+  this.inspect = (rows,tail='',scored=true,legacy=false) => {
     const dir = join(this.home,'.factory-traces','document-trials',id);
     mkdirSync(dir,{recursive:true,mode:0o700});
     const {samples,trials,limit}=this.plan;
-    const plan=scored ? this.plan : {samples,trials,limit};
+    const plan=legacy ? {samples,trials,limit} : this.plan;
     writeFileSync(join(dir,'plan.json'),JSON.stringify(plan),{mode:0o600});
     if (plan.settings?.feedbackVersion) {
       writeFileSync(join(dir,'plan.sha256'),readFileSync(join(root,'plan.sha256')),{mode:0o600});
@@ -154,6 +154,30 @@ Then('all arms start from the same document and evidence per case',function () {
   assert.ok(testedLeak,'This commissioning walkthrough needs an escalated case');
 });
 
+When('I replay a copy with an unchanged author response and repair budget remaining',function () {
+  const attempt=this.events.find(e=>e.kind==='revision' && e.round===0);
+  assert.ok(attempt && this.plan.limit>1);
+  this.unchanged=attempt.trial;
+  const author=this.events.find(e=>e.trial===attempt.trial && e.kind==='request' && e.role==='author');
+  const original=JSON.parse(author.request.messages[0].content).state.artifact;
+  const index=this.events.indexOf(attempt);
+  const response=this.events[index-1];
+  assert.equal(response.call,author.call);
+  response.output=[{type:'text',text:original}];
+  attempt.artifact=original;
+  this.events=this.events.filter((e,i)=>i<=index || e.trial!==attempt.trial || e.kind==='end');
+  this.events.find(e=>e.trial===attempt.trial && e.kind==='end').outcome='non-convergent';
+  this.inspect(this.events,'',false);
+});
+
+Then('the unchanged attempt is non-convergent without another review',function () {
+  const row=this.records.find(r=>r.id===this.unchanged);
+  assert.equal(row.outcome,'non-convergent');
+  assert.equal(row.revisions,0);
+  assert.equal(row.unchangedAttempts,1);
+  assert.ok(row.routes.every(stage=>stage.round===0));
+});
+
 Then('the hybrid forwards only non-passes for an independent assessment',function () {
   for(const r of this.records) {
     const roles = r.routes.map(s=>s.role);
@@ -166,7 +190,8 @@ Then('the hybrid forwards only non-passes for an independent assessment',functio
     if (last.blocked || last.result==='incomplete') assert.equal(r.outcome,'incomplete');
     else if (last.result==='PASSED') assert.equal(r.outcome,'accepted');
     else {
-      assert.equal(last.round,this.plan.limit);
+      if (r.unchangedAttempts) assert.ok(last.round<this.plan.limit);
+      else assert.equal(last.round,this.plan.limit);
       assert.equal(r.outcome,'non-convergent');
     }
     if (r.workflow !== 'hybrid') assert.ok(roles.every(role=>role===r.workflow));
@@ -183,7 +208,7 @@ Then('the hybrid forwards only non-passes for an independent assessment',functio
 });
 
 Then('each revision follows the governing rejection and returns for fresh review',function () {
-  assert.ok(this.records.some(r=>r.revisions>0));
+  assert.ok(this.records.some(r=>r.revisions+r.unchangedAttempts>0));
   for(const r of this.records) {
     const events=this.events.filter(e=>e.trial===r.id);
     const revisions=events.filter(e=>e.kind==='revision');
@@ -204,6 +229,14 @@ Then('each revision follows the governing rejection and returns for fresh review
       }
       assert.deepEqual(payload.review,judgment);
       const next=calls.find(c=>c.round===e.round+1);
+      if (e.artifact===artifact) {
+        assert.equal(r.outcome,'non-convergent');
+        assert.equal(r.unchangedAttempts,1);
+        assert.equal(events.at(-2),e);
+        assert.equal(next,undefined);
+        continue;
+      }
+      assert.ok(next,'Changed text requires fresh review');
       const state=next.request.state ?? JSON.parse(next.request.messages[0].content);
       assert.deepEqual(state,{...payload.state,artifact:e.artifact});
     }
@@ -286,7 +319,7 @@ When('I report a simulated clarification hold, exhausted repairs and an overturn
   for (const row of legacyRows) {
     if (row.kind==='assessment') for (const finding of row.judgment.findings ?? []) delete finding.edit;
   }
-  this.inspect(legacyRows,'',false);
+  this.inspect(legacyRows,'',false,true);
 });
 
 Then('the report succeeds with no repair for the hold, three edits for exhaustion and acceptance without repair when Luna overturns Jev',function () {

@@ -342,6 +342,22 @@ test('a Jev rejection must replay from both recorded answers before sealing',asy
   writeFileSync(log,archive.events.map(e=>JSON.stringify(e)+'\n').join(''));
   await assert.rejects(seal(dir),/Invalid subject response/);
   const failed=archive.events.filter(e=>e.kind!=='assessment' && e.kind!=='end');
+  const interruptedPlan={...plan,trials:[...plan.trials,{...plan.trials[0],id:'later'}],maxCalls:plan.maxCalls*2};
+  writeFileSync(join(dir,'plan.json'),JSON.stringify(interruptedPlan));
+  writeFileSync(join(dir,'plan.sha256'),digest(interruptedPlan));
+  response.usage={input:17};
+  writeFileSync(log,failed.map(e=>JSON.stringify(e)+'\n').join(''));
+  const interrupted=await readStudy(dir);
+  const recovered=analyze(dir,interrupted);
+  assert.deepEqual(recovered.trials.map(t=>t.outcome),['interrupted','not-started']);
+  assert.deepEqual(recovered.trials[0].routes,[]);
+  assert.equal(recovered.trials[0].calls,2);
+  const interruptedExport=join(dir,'interrupted');
+  publishable(interruptedExport,interrupted,recovered);
+  assert.equal(verify(interruptedExport).usage[0].calls,2);
+  assert.match(readFileSync(join(interruptedExport,'calls.csv'),'utf8'),/,17,/);
+  await assert.rejects(seal(dir),/Invalid completion/);
+
   failed.push({kind:'failure',trial:response.trial,reason:'workflow-error',ms:10});
   writeFileSync(log,failed.map(e=>JSON.stringify(e)+'\n').join(''));
   const partial=await readStudy(dir);
