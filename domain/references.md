@@ -59,6 +59,13 @@ This document credits the people, traditions, and open-source projects that shap
 * **[How to Build Your Own Software Factory — “Create the Task Packet”](https://web.navan.dev/posts/2026-05-06-how-to-build-your-own-software-factory.html#create-the-task-packet):** In the [story format](../stories/story_spec.md), the packet gives the builder inputs, permissions, non-goals, evidence requirements, and stopping rules. It complements the outcome statement rather than replacing it with implementation instructions.
 * **Lean Enterprise Institute, [Plan, Do, Check, Act](https://www.lean.org/lexicon-terms/pdca/):** We borrow the practice of stating an expected result before acting and comparing it with observed evidence before choosing the next change.
 
+## Interfaces for people and agents
+
+* **[Pi Roam HTML widgets](https://github.com/earendil-works/pi/blob/v1.11.0/apps/roam/plugins/html-widgets/README.md):** Widgets share state with agents and can send a message to the session. In our [run report](../notebook/entries/2026-12-24-building-through-use.md), a refresh request carried the operator’s selection. The grades stayed outside that shared state.
+* **[Mitchell Hashimoto’s Rex block demo](https://x.com/mitchellh/status/2135139540893577598):** A block can look like a terminal while offering structured operations. That distinction shaped our [comparison with Roam](../notebook/entries/2026-12-23-agentic-surfaces.md): what can an agent do without interpreting the screen?
+* **[Cursor Canvases](https://cursor.com/blog/canvas):** Cursor reports using a skill to generate interactive views of evaluation failures. That suggests saving a recipe for a recurring investigation before building a separate application.
+* **[MCP Apps](https://modelcontextprotocol.io/docs/extensions/apps):** A tool can return an interactive view inside a compatible client. If another client needs our report, we could test whether it can pass the same selection back to an agent. We haven’t tested portability.
+
 ## Agentic Knowledge & Open-Source Prior Art
 
 * **Keith Stanovich and Richard West, as discussed in Daniel Kahneman’s [Maps of Bounded Rationality](https://www.nobelprize.org/uploads/2018/06/kahnemann-lecture.pdf) (“The two-system view”):** We borrow the System 1 and System 2 labels for intuitive and deliberate human cognition. In the [factory glossary](glossary.md#regulated-execution--control) we apply them only to agentic work: bounded judgement versus investigation. The analogy says nothing about how a model thinks or which mode is faster, cheaper or more accurate.

@@ -1,6 +1,6 @@
 # Can we discover what a tool should do by changing it during use?
 
-2026-12-24 · **Keep trying Pi Roam for the factory UI.** We changed a working report with one operator during one conversation. That gave us a way to explore requirements. It didn’t tell us which control plane should provision workers, enforce permissions or recover unfinished work.
+2026-12-24 · **Keep trying Pi Roam for the factory UI.** We changed a working report with one operator during one conversation. That gave us a way to explore requirements. It didn’t tell us which [control plane](../../domain/glossary.md#working-with-agents) should provision workers, enforce permissions or recover unfinished work.
 
 ## What changed while we used it
 

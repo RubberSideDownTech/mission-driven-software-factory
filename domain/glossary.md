@@ -13,6 +13,12 @@ This glossary defines the **ubiquitous language** used across this software fact
 * **Compiled Truth:** What the evidence supports so far. Where the lab notebook records each intake trial, compiled truth might say, “The shorter form saved staff time on routine cases; we haven’t tested complex cases yet.”
 * **Experiment Brief (or Hypothesis Card):** A concise statement of what we are testing, why now, what small build is needed, what signal will confirm or refute it, when we stop or pivot (*kill criteria*), and what protective limits (guardrails) apply.
 
+## Working with agents
+
+* **Agentic Surface:** An interface where a person and an agent can refer to the same work through shared data. For example, an analyst selects a checkpoint in a report and asks “What happened here?” The agent receives the checkpoint identifier with the question.
+* **Control Plane:** The part of a system that coordinates work and tracks its status. For example, it assigns a worker to run a test and records whether a result came back. A report can display that status without controlling the worker.
+* **Execution Plane:** The part of a system that carries out assigned work. For example, a worker runs the test and returns the result. If the worker disconnects before reporting, the control plane knows it has no result, not that the test failed.
+
 ## Engineering outcomes
 
 * **Correctness:** The software does what was agreed. A grader that records a valid test failure instead of reporting a crash makes that distinction correctly.

@@ -8,7 +8,7 @@ It would be easy to dismiss Rex as a terminal and miss the overlap. [Mitchell Ha
 
 The [Rex overview](https://www.superlogical.com/rex/docs/) still described every block as a terminal when we checked. We couldn’t establish public availability of the non-terminal Block SDK from those sources. That needn’t block a trial: Rex already documents [discoverable API methods](https://www.superlogical.com/rex/docs/automate/server-api) and [prompts for text or a selection](https://www.superlogical.com/rex/docs/customize/custom-ui). If the work is inspecting a live remote process together, a terminal and those controls might suffice.
 
-The useful idea in both products is an **agentic surface**: a person can point at something in a view and an agent can identify and act on the same thing through structured data. For example, the analyst selects a particular attempt and the agent can look up that attempt without asking which row the analyst meant.
+The useful idea in both products is an [agentic surface](../../domain/glossary.md#working-with-agents): a person can point at something in a view and an agent can identify and act on the same thing through structured data. For example, the analyst selects a particular attempt and the agent can look up that attempt without asking which row the analyst meant.
 
 ## Why try a widget here?
 
