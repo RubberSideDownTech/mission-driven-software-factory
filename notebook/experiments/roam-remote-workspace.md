@@ -1,0 +1,28 @@
+# Can I leave a Roam task running and return from another device?
+
+Proposed, not authorized. [Research and assumptions](../entries/2026-12-23-roam-control-plane.md). Decide first whether to keep Roam as the private control plane, then whether to try hibernating workspaces. Don't buy an integration to solve a problem we haven't observed.
+
+**Before provisioning:** obtain separate operator approval for each stage, pin versions, provider, region, test identity, model, policies, time and spend ceilings, evidence retention and cleanup owner. Use an empty installation with synthetic data, no production credentials or real client names. Preselect two supported browsers on approved devices, a denied test identity, a disposable private project machine and an unrelated synthetic target. Keep administration outside agent reach. No public services, external publication or automatic paid retries. Stop on unexpected access, loss of recording, a budget limit or unresolved worker state. Preserve evidence, revoke access and reconcile resources before retrying.
+
+## 1. Does the browser need to stay open?
+
+**Prediction:** one bounded task finishes after the first browser disconnects, with no user intervention, and the operator can inspect the same attempt from a second device. A completed command alone doesn't show this.
+
+- Establish private access first. Check the approved operator can sign in and the excluded identity cannot. On a [private network](https://docs.digitalocean.com/products/networking/vpc/) with [external firewall rules](https://docs.digitalocean.com/products/networking/firewalls/details/limits/), permit project SSH only from Roam. Deny unsolicited reverse connections, peer access and unnecessary egress. No cloud authority in guest metadata or startup data. Check both public and private interfaces. A browser login and remote folder read are setup checks only.
+- Verify a fresh agent and its subagent can read an assigned synthetic marker but cannot select This device, reach another project's files, messages or machine, change their grants or publish a port. Check denials against infrastructure records and known accessible controls. A missing target or an agent politely refusing isn't a denial. Don't test against real secrets.
+- Start a timed synthetic change in a dedicated branch and worktree. Close the browser before a delayed test completes. Compare disconnect, remote completion and second-device reconnect times against an independent operator record. Inspect the unpushed diff and test result in Roam. Confirm a single attempt, not a rerun on reconnect.
+- Save a private checkpoint outside the workspace. Reopen after a server restart. Separately, restore from protected storage into an isolated replacement with outbound actions blocked; verify the task, tool result and unpushed change against the originals after the source machine is unavailable. Confirm safe recovery or explicit interruption, never silently repeated side effects. Exercise exclusion of a synthetic research opt-out from the analyst's inputs. If no safe export exists, leave research disabled.
+
+An access failure blocks that boundary. Missing observations are inconclusive. Repair continuity before relying on unattended work. Success supports another synthetic trial, not client onboarding or full CLI parity.
+
+## 2. Does remote access defeat sleep?
+
+Only after the first stage and approval of private ingress, repeat the same task on an isolated boxd machine. Fix the sleep timeout, observation window longer than that timeout, and expected wake deadline before testing. Verify SSH host identity, pi-env and effective permissions anew. Don't replace a refused private path with a public one.
+
+**Prediction:** the disconnected machine hibernates within the observation window, but SSH keepalives leave the attached machine running. If both hibernate with the expected connections confirmed at the start and no interventions, that contradicts the predicted difference. Check connection lifetime before attributing any difference to keepalives.
+
+Compare equal idle windows from the same initial state: all SSH connections closed versus Roam attached with the browser closed. Hold image, load, size, timeout and egress fixed. Observe state externally without opening the guest. Record whether reading history wakes it, whether a deliberate remote command resumes it and whether work survives. Separately run a bounded network-quiet task longer than the timeout and check for unintended suspension. Compare [settled machine usage](https://docs.boxd.sh/cli/commands.md) with the expected state durations, not an early estimate.
+
+If only the attached case stays awake, test explicit disconnect and hibernation. If active work freezes, don't use traffic alone to decide when to sleep. If either wake misses the deadline, keep that workflow on the ordinary VM and distinguish provider wake time from SSH reconnect delay before retrying. If work is lost, stop sleep trials and verify the independent checkpoint and restore path before another attempt. Only if both idle cases sleep and work resumes intact by the deadline should we repeat to assess savings. If neither sleeps or usage is missing, isolate the measurement problem before attributing a cause.
+
+Keep a private run index keyed by trial and attempt, with redacted configurations, versions, timings, authorization checks, revision and checkpoint identities, restore comparisons, usage and operator interventions. Include failures and interruptions. Verify deletion or agreed retention against provider inventory and billing, not a stop message. Report only permitted findings in a new [dated entry](../entries/entry_spec.md); keep this prediction intact.

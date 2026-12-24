@@ -22,6 +22,11 @@ The dated notes preserve questions and sources from before publication. The Dece
 |---|---|
 | Can we trust a decision reviewer’s pass? | [Decision lab: what we measured and where to resume](entries/2026-12-22-decision-lab-handoff.md) |
 | Can we switch from Pi CLI to Roam? | [First launch and recovery checks after a rebuild](entries/2026-12-22-pi-roam.md) |
+| Can Roam coordinate work on separate machines? | [Isolation, recovery and idle costs](entries/2026-12-23-roam-control-plane.md) · [Proposed two-device rehearsal](experiments/roam-remote-workspace.md) |
+| Is a persistent Roam controller with replaceable workers viable? | [Session conclusion](entries/2026-12-24-roam-decision.md#session-conclusion-which-part-is-viable) · [One-setup handoff and costs at one, five and ten environments](entries/2026-12-24-roam-decision.md) |
+| What would prove the factory can run without my workstation? | [Browser preflight](entries/2026-12-24-roam-cloud-trial.md) · [Cloud acceptance checks](experiments/roam-cloud-factory.md) · [What a restart and passing tests missed](entries/2026-12-24-roam-offline-rehearsal.md) |
+| Which Daytona should we use? | [Roam experiments on v2 (.com); existing Fabro and SCB runs on v0 (.io)](entries/2026-12-24-roam-daytona.md) |
+| Can we recover work after deleting a worker? | [Trial plan](experiments/roam-daytona-v2.md) · [Restored edit, regional placement and cost](entries/2026-12-24-roam-worker-recovery.md) |
 | Will the next agent clean up without a reminder? | [What we removed, what we kept and how to check the new instruction](entries/2026-12-23-cleanup.md) |
 | Can a fresh agent use what the last one learned? | [Four kinds of learning, where to look and what to test next](entries/2026-12-23-factory-learning.md) |
 | What should the research assistant bring to the steward? | [Second-brain research and implementation handoff](entries/2026-12-22-second-brain.md) |
