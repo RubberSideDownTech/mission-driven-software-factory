@@ -15,7 +15,9 @@ Use two questions to decide what belongs in the shared contract:
 - **What could change behind this boundary without changing what someone can safely do or conclude?** Keep those details out of the contract. Preserve access to them separately when needed for diagnosis or accountability.
 - **What difference would change someone’s next action or make a conclusion invalid?** Make that distinction explicit. If an implementation cannot provide a promised guarantee, expose the limitation rather than inventing an equivalent.
 
-This applies to a concept or a summary as well as an interface. A count of “people served” might omit how appointments were scheduled. It must distinguish individuals from visits if someone uses it to estimate how many people a program reached.
+Workflow steps alone don’t tell us where to draw a boundary. [David Parnas](../domain/references.md#design--problem-framing) suggests looking for design decisions that could change independently, even when they span several steps. Recording an attempt and retrieving it are different steps, but both depend on where it is stored. If callers use an attempt identifier instead of constructing file paths, the storage layout can change without changing either caller.
+
+The same questions apply to a concept or a summary as well as an interface. A count of “people served” might omit how appointments were scheduled. It must distinguish individuals from visits if someone uses it to estimate how many people a program reached.
 
 ## Consequences
 

@@ -9,6 +9,14 @@ This document credits the people, traditions, and open-source projects that shap
 
 ## Design & Problem Framing
 
+* **David Parnas, [On the Criteria To Be Used in Decomposing Systems into Modules](https://wstomv.win.tue.nl/edu/2ip30/references/criteria_for_modularization.pdf):** Parnas contrasts dividing a system by processing steps with hiding design decisions likely to change. [DR-0010](../decisions/0010-define-abstractions-by-what-their-users-rely-on.md) borrows the latter test for choosing boundaries, even when one decision affects several steps.
+
+* **Erich Gamma, [Design Principles from Design Patterns](https://www.artima.com/articles/design-principles-from-design-patterns), interviewed by Bill Venners:** Gamma explains why overriding a method can tie a subclass to how its parent works. We borrow the preference for combining objects over inheriting code just to reuse it, not a ban on inheritance.
+
+* **John Hughes, [Why Functional Programming Matters](https://www.cse.chalmers.se/~rjmh/Papers/whyfp.pdf):** Hughes argues that how we can join solutions shapes how we can divide a problem. We apply that idea when choosing how parts of a system will work together, without prescribing a programming language.
+
+* **Harold Abelson and Gerald Jay Sussman with Julie Sussman, [Structure and Interpretation of Computer Programs, §2.2](https://sarabander.github.io/sicp/html/2_002e2.xhtml):** The authors describe closure: a combination can itself take part in the same kind of combination. We adapt that idea to [composition](../decisions/0012-favor-composition.md): an assembly line can serve as one machine in another line when it fulfills that job’s contract.
+
 * **Alberto Brandolini’s [EventStorming](https://www.eventstorming.com/) and the [DDD Crew glossary](https://ddd-crew.github.io/eventstorming-glossary-cheat-sheet/):** EventStorming brings participants together to explore what happened and how people responded. Our approach to mapping handoffs borrows the timeline and the distinction between an event and a policy. Asking which decisions need human, agentic or deterministic compute is our addition.
 * **IEEE Task Force on Process Mining, [Process Mining Manifesto](https://www.tf-pm.org/upload/1580737614108.pdf):** Process mining uses event logs to discover and assess how work flows. Our proposed reconstruction borrows the idea of checking an account against recorded events. We compare recorded events with the operator’s recollection to explore gaps and disagreements in the timeline.
 
