@@ -46,7 +46,11 @@ The assistant explains a plan and reports observations. It cannot authorize exec
 2. **Decide.** Show what passed, failed or is still unknown. Evaluate changes to the pipeline under the prior trusted rules. Independent review, approval to integrate code and permission to change a specific installation are separate decisions. A green build or merge grants no live authority.
 3. **Apply and verify.** The protected executor checks the approved inputs against the current target and uses the tested artifacts without rebuilding them. Record the run and observed outcome outside the installation, including failed and interrupted operations. A private run record must distinguish ready to release, authorized, applied and verified.
 
-The existing [publication workflow](../../.github/workflows/publication.yml) screens proposed Git changes. It does not deliver releases. We have not selected a runner or hosting service for the pipeline. This proposal does not change how clients release their applications.
+The existing [publication workflow](../../.github/workflows/publication.yml) screens proposed Git changes. It does not deliver releases. We have not selected a runner or hosting service for the pipeline.
+
+Use the factory’s own pipeline as a reference implementation for client work. Reuse steps a client needs, such as verifying that the artifact deployed is the one tested. Adapt them to the client’s existing system. Never share deployment authority or assume permission to release a client application.
+
+**Test delivery on command:** leave a passing candidate undeployed. From a fresh session, identify the tested artifacts and the intended installation. With current checks and explicit authorization, deploy those artifacts without rebuilding. Repeat with the installation changed in the meantime: the old plan must stop. Automating the final command would be a separate decision, not a consequence of passing this exercise.
 
 ## First deployment target
 

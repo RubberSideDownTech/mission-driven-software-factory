@@ -8,7 +8,7 @@ An operator can review a proposed [factory release](../domain/glossary.md#core-l
 
 Use a [delivery pipeline](../domain/glossary.md#core-loops--architecture) for initial deployment, [mission workspace](../domain/glossary.md#core-loops--architecture) enrollment and updates to a [factory installation](../domain/glossary.md#core-loops--architecture). Make the exact proposed change reproducible, assess it before use and carry that same change through authorization, application and verification. Operator and agent requests enter this path rather than offering another way to apply changes.
 
-Use [continuous delivery](../domain/references.md#delivery-and-field-feedback) to keep a tested candidate available for a release decision. Readiness is not permission to deploy. A change to the pipeline itself must face the rules already in force, not rules supplied by the candidate.
+Use [continuous delivery](../domain/glossary.md#core-loops--architecture) with an explicit operator decision for each deployment. Following [Fowler’s distinction](../domain/references.md#delivery-and-field-feedback), readiness is not permission to deploy. This gives us a foundation for [continuous deployment](../domain/glossary.md#core-loops--architecture) without authorizing it. A change to the pipeline itself must face the rules already in force, not rules supplied by the candidate.
 
 ## Consequences
 
