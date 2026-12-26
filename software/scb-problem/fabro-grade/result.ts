@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
-import { lstatSync, readFileSync, writeFileSync } from "node:fs";
+import { GradeDeadline } from "../cli/experiment-time.ts";
+import { existsSync, lstatSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { messageLimit, pack, unpack } from "./tree.ts";
 
@@ -33,6 +34,10 @@ export function restoreGrade(data: Buffer, output: string) {
   if (payload?.outcome === "incomplete") {
     const diagnostics = join(output, "incomplete");
     unpack(payload.files, diagnostics);
+    const timing = join(diagnostics, "worker-time.json");
+    if (existsSync(timing) && JSON.parse(readFileSync(timing, "utf8")).deadlineFired === true) {
+      throw new GradeDeadline("evaluation and scoring");
+    }
     throw new Error("SCB evaluation or scoring failed. Diagnostic evidence: " + diagnostics);
   }
   unpack(payload, output, ["fabro-grade.jsonl", "fabro-release.json"]);
@@ -46,7 +51,8 @@ export function collectResult(directory: string, fetch: (artifact: string) => vo
     if (!stat.isFile() || stat.nlink !== 1 || stat.size > limit) throw new Error("Invalid grade artifact");
     return readFileSync(file);
   }
-  const { bytes, sha256 } = JSON.parse(receive(manifest, 256).toString("utf8"));
+  const { bytes, sha256, stopped } = JSON.parse(receive(manifest, 256).toString("utf8"));
+  if (stopped === "installation") throw new GradeDeadline("installation");
   if (!Number.isSafeInteger(bytes) || bytes < 1 || bytes > messageLimit ||
       typeof sha256 !== "string" || !/^[0-9a-f]{64}$/.test(sha256)) {
     throw new Error("Invalid grade manifest");

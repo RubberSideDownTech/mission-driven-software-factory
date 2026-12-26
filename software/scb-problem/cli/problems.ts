@@ -2,6 +2,7 @@ import { spawnSync } from "node:child_process";
 import { realpathSync } from "node:fs";
 import { posix } from "node:path";
 import { parse } from "yaml";
+import { allowedMs } from "./experiment-time.ts";
 import type { CheckpointNumber, ProblemId } from "./request.ts";
 import { catalogRevision } from "../../scb-analysis/pins.ts";
 
@@ -17,11 +18,12 @@ export function problemDirectoryIds(entries: readonly string[]): string[] {
   return entries.filter((id) => /^[a-z0-9_]+$/.test(id));
 }
 
-function gitBytes(repo: string, args: string[], input?: string): Buffer {
+function gitBytes(repo: string, args: string[], input?: string, deadline = Infinity): Buffer {
   const result = spawnSync("git", [
     "-C", repo, "-c", `safe.directory=${repo}`, "-c", "core.fsmonitor=false", ...args,
   ], {
     input,
+    ...(Number.isFinite(deadline) ? { timeout: allowedMs(deadline, 2_000_000_000), killSignal: "SIGKILL" as const } : {}),
     maxBuffer: 64 * 1024 * 1024,
     env: {
       PATH: process.env.PATH ?? "/usr/bin:/bin",
@@ -32,6 +34,9 @@ function gitBytes(repo: string, args: string[], input?: string): Buffer {
       GIT_ALLOW_PROTOCOL: "",
     },
   });
+  if ((result.error as NodeJS.ErrnoException | undefined)?.code === "ETIMEDOUT") {
+    throw new Error("Run hard limit reached while reading the catalog");
+  }
   if (result.error) throw result.error;
   if (result.status !== 0) {
     throw new Error(`Git ${args[0]} failed for the local catalog at ${catalogRevision}: ${
@@ -40,8 +45,8 @@ function gitBytes(repo: string, args: string[], input?: string): Buffer {
   return result.stdout;
 }
 
-function git(repo: string, args: string[], input?: string): string {
-  return gitBytes(repo, args, input).toString("utf8");
+function git(repo: string, args: string[], input?: string, deadline = Infinity): string {
+  return gitBytes(repo, args, input, deadline).toString("utf8");
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -113,17 +118,17 @@ export function listProblems(catalogPath: string | undefined): Listing {
   return summarizeCatalog(readCatalogConfigs(localCatalogPath(catalogPath)));
 }
 
-function readTargetConfig(catalogPath: string | undefined, problem: ProblemId) {
+function readTargetConfig(catalogPath: string | undefined, problem: ProblemId, deadline = Infinity) {
   const repo = localCatalogPath(catalogPath);
-  const rootEntry = git(repo, ["ls-tree", "-d", "--name-only", "-z", "--full-tree", catalogRevision, "--", problem]);
+  const rootEntry = git(repo, ["ls-tree", "-d", "--name-only", "-z", "--full-tree", catalogRevision, "--", problem], undefined, deadline);
   const unsupported = `Unsupported --problem ${JSON.stringify(problem)} in the pinned SCB catalog. See scb problems.`;
   if (rootEntry !== `${problem}\0`) return { ok: false, reason: unsupported } as const;
 
-  const entry = git(repo, ["ls-tree", "-z", "--full-tree", `${catalogRevision}:${problem}`, "--", "config.yaml"]);
+  const entry = git(repo, ["ls-tree", "-z", "--full-tree", `${catalogRevision}:${problem}`, "--", "config.yaml"], undefined, deadline);
   if (!entry) return { ok: false, reason: unsupported } as const;
   const blob = /^100(?:644|755) blob ([a-f0-9]{40})\tconfig\.yaml\0$/.exec(entry);
   if (!blob) throw new Error(`Invalid config entry for ${problem} in the pinned SCB catalog.`);
-  const parsed = parseProblemConfig(problem, git(repo, ["cat-file", "blob", blob[1]]));
+  const parsed = parseProblemConfig(problem, git(repo, ["cat-file", "blob", blob[1]], undefined, deadline));
   return { ok: true, repo, ...parsed } as const;
 }
 
@@ -219,10 +224,10 @@ function checkpointOrder(declarations: Record<string, unknown>, checkpoints: rea
   }).sort((a, b) => a.order - b.order).map(({ id }) => id);
 }
 
-function readAssets(repo: string, tree: string, paths: readonly string[]) {
+function readAssets(repo: string, tree: string, paths: readonly string[], deadline: number) {
   const files = new Map<string, { oid: string; mode: number }>();
   for (const path of paths) {
-    const entries = git(repo, ["--literal-pathspecs", "ls-tree", "-r", "-z", "--full-tree", tree, "--", path]);
+    const entries = git(repo, ["--literal-pathspecs", "ls-tree", "-r", "-z", "--full-tree", tree, "--", path], undefined, deadline);
     if (!entries) throw new Error(`Declared asset is unavailable: ${path}.`);
     for (const line of entries.slice(0, -1).split("\0")) {
       const entry = /^100(644|755) blob ([a-f0-9]{40})\t(.+)$/.exec(line);
@@ -234,12 +239,12 @@ function readAssets(repo: string, tree: string, paths: readonly string[]) {
     }
   }
   return Array.from(files, ([path, { oid, mode }]) => ({
-    path, mode, bytes: gitBytes(repo, ["cat-file", "blob", oid]),
+    path, mode, bytes: gitBytes(repo, ["cat-file", "blob", oid], undefined, deadline),
   }));
 }
 
-export function readRunPlan(catalogPath: string | undefined, problem: ProblemId) {
-  const selected = readTargetConfig(catalogPath, problem);
+export function readRunPlan(catalogPath: string | undefined, problem: ProblemId, deadline = Infinity) {
+  const selected = readTargetConfig(catalogPath, problem, deadline);
   if (!selected.ok) return selected;
   const { repo, config, declarations, checkpoints } = selected;
   const tree = `${catalogRevision}:${problem}`;
@@ -252,13 +257,13 @@ export function readRunPlan(catalogPath: string | undefined, problem: ProblemId)
     ok: true,
     repo,
     checkpoints: checkpointOrder(declarations, checkpoints),
-    assets: readAssets(repo, tree, assetPaths(config.static_assets)),
+    assets: readAssets(repo, tree, assetPaths(config.static_assets), deadline),
     statement(checkpoint: string): string {
       const path = `${checkpoint}.md`;
-      const entry = git(repo, ["ls-tree", "-z", "--full-tree", tree, "--", path]);
+      const entry = git(repo, ["ls-tree", "-z", "--full-tree", tree, "--", path], undefined, deadline);
       const blob = /^100(?:644|755) blob ([a-f0-9]{40})\t[^\0]+\0$/.exec(entry);
       if (!blob) throw new Error(`Missing or invalid pinned statement: ${path}.`);
-      return git(repo, ["cat-file", "blob", blob[1]]).replace(/%%%ENTRYPOINT:([^%]+)%%%/g, (_, name: string) => {
+      return git(repo, ["cat-file", "blob", blob[1]], undefined, deadline).replace(/%%%ENTRYPOINT:([^%]+)%%%/g, (_, name: string) => {
         if (name === "entry_file") return entryFile;
         if (name === "entry_command") return `uv run ${entryFile}`;
         throw new Error(`Unknown entrypoint placeholder: ${name}.`);

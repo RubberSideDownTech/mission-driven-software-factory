@@ -8,7 +8,7 @@ import { createUnstartedRun, type CommandRecord } from "../../available-assembly
 import { disposeRun } from "../../available-assembly-lines/plain-doer/disposal.ts";
 import { uploadGrade } from "./upload.ts";
 import { parseWorkRequest, type WorkRequest } from "../cli/request.ts";
-import { graderLimits } from "../cli/experiment-time.ts";
+import { GradeDeadline, graderLimits } from "../cli/experiment-time.ts";
 import { stage } from "./setup.ts";
 import { collectResult, restoreGrade, resultArtifacts } from "./result.ts";
 
@@ -46,6 +46,11 @@ async function run(work: string, request: Extract<WorkRequest, { command: "evalu
       cwd: work, env, timeout, killSignal: "SIGKILL", encoding: "utf8",
       stdio: ["ignore", "pipe", "ignore"], maxBuffer: 4 * 1024 * 1024,
     });
+    if ((result.error as NodeJS.ErrnoException | undefined)?.code === "ETIMEDOUT") {
+      if (args[0] === "wait") throw new GradeDeadline("workflow wait");
+      if (args[0] === "artifact") throw new GradeDeadline("collection");
+      throw new GradeDeadline("startup");
+    }
     if (result.error || result.status !== 0) throw new Error("Fabro " + args[0] + " failed");
     return result.stdout;
   };
@@ -69,7 +74,7 @@ async function run(work: string, request: Extract<WorkRequest, { command: "evalu
   verifySubmission(call(["inspect", "--json", runId]), runId, workflowVersionId,
     readFileSync(join(work, "task.fabro"), "utf8"));
   if (limits.selected && remaining() < (limits.node + 30) * 1000) {
-    throw new Error("Insufficient time to start grading and collect the result");
+    throw new GradeDeadline("startup");
   }
   let report: Buffer;
   let waited = false;
@@ -82,13 +87,16 @@ async function run(work: string, request: Extract<WorkRequest, { command: "evalu
     await uploadGrade(transfer, work, async (local, remote, first) => {
       for (;;) {
         const time = Math.floor(endUpload - performance.now());
-        if (time <= 0) throw new Error("Startup transfer deadline reached");
+        if (time <= 0) throw new GradeDeadline("transfer");
         try {
           await promisify(execFile)("fabro", ["sandbox", "cp", local, runId + ":" + remote], {
             cwd: work, env, timeout: Math.min(time, 15000), killSignal: "SIGKILL",
           });
           break;
-        } catch {
+        } catch (error) {
+          if (performance.now() >= endUpload || (error as NodeJS.ErrnoException).code === "ETIMEDOUT") {
+            throw new GradeDeadline("transfer");
+          }
           if (!first) throw new Error("Grader transfer failed");
           const [state] = JSON.parse(call(["inspect", "--json", runId]));
           if (state?.run_id !== runId || !["starting", "running", "submitted"].includes(state.status?.kind)) {
@@ -100,16 +108,19 @@ async function run(work: string, request: Extract<WorkRequest, { command: "evalu
     }, index => record("retry-chunk-" + index));
     record("uploaded");
     const waitMs = remaining() - (limits.selected ? 30_000 : 0);
-    if (waitMs < 1000) throw new Error("Grade execution deadline reached");
+    if (waitMs < 1000) throw new GradeDeadline("workflow wait");
     call(["wait", runId, "--timeout", String(Math.ceil(waitMs / 1000))], waitMs);
     waited = true;
     const deadline = performance.now() + Math.min(remaining(), 30000);
     report = collectResult(work, name => {
       const time = Math.floor(deadline - performance.now());
-      if (time <= 0) throw new Error("Grade collection deadline reached");
+      if (time <= 0) throw new GradeDeadline("collection");
       call(["artifact", "cp", runId + ":" + name, ".", "--stage", "grade@1", "--retry", "1"], time);
     });
     record("collected");
+  } catch (error) {
+    if (error instanceof GradeDeadline) record(error.message);
+    throw error;
   } finally {
     if (!waited && remaining() > 1000) {
       spawnSync("fabro", ["wait", runId], { cwd: work, env, stdio: "ignore", timeout: remaining(), killSignal: "SIGKILL" });
@@ -138,7 +149,7 @@ if (import.meta.main) {
       await run(work, parsed.request);
     } catch (error) {
       console.error(error instanceof Error ? error.message : "Fabro grading failed");
-      process.exitCode = 1;
+      process.exitCode = error instanceof GradeDeadline ? error.exitCode : 1;
     } finally {
       rmSync(work, { recursive: true, force: true });
     }

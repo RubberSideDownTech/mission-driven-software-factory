@@ -1,6 +1,17 @@
 set -euo pipefail
 umask 077
 inbox=$1
+trap 'rm -rf "$inbox"' EXIT
+read -r started _ < /proc/uptime
+install=(bash -euo pipefail -s -- "$@")
+if [ "$7" = experiment ]; then
+  install=(timeout -k 1 410 "${install[@]}")
+else
+  started=0
+fi
+status=0
+"${install[@]}" <<'INSTALL' || status=$?
+inbox=$1
 count=$2
 bundle=$3
 runtime=$4
@@ -23,7 +34,6 @@ test ! -e /opt/scb-job
 for tool in unshare ip gcc setpriv tar xz sha256sum git timeout; do command -v "$tool" >/dev/null; done
 mkdir -p "$inbox"
 chmod 700 "$inbox"
-trap 'rm -rf "$inbox"' EXIT
 until [ "$(cat "$inbox/ready" 2>/dev/null || true)" = "$bundle" ]; do
   test "$SECONDS" -lt 330
   sleep 1
@@ -48,6 +58,12 @@ ln -s /opt/scb-lab/node_modules /opt/scb-job/software/scb-problem/node_modules
 install -o 65534 -m 400 "$inbox/request.json" /opt/scb-job/request.json
 rm "$inbox/cli.tar" "$inbox/request.json"
 require_space /tmp "$scratch"
+INSTALL
+if [ "$status" = 124 ]; then
+  printf '%s\n' '{"stopped":"installation"}' > scb-result.json
+  exit 0
+fi
+test "$status" = 0 || exit "$status"
 result=$(mktemp -d /tmp/scb-result.XXXXXXXX)
 chown 65534:65534 "$result"
 (
@@ -58,8 +74,8 @@ chown 65534:65534 "$result"
     test "$(printf "%s\\n" "$links" | cut -d: -f2)" = " lo"
     exec setpriv --reuid=65534 --regid=65534 --clear-groups --no-new-privs \
       env -i HOME=/tmp TMPDIR=/tmp PATH=/opt/scb-lab/bin:/usr/local/bin:/usr/bin:/bin \
-      /opt/scb-lab/bin/bun /opt/scb-job/software/scb-problem/fabro-grade/worker.ts
-  '
+      /opt/scb-lab/bin/bun /opt/scb-job/software/scb-problem/fabro-grade/worker.ts "$1"
+  ' sh "$started"
 )
 test -f "$result/scb-result.json"
 for artifact in "$result"/scb-result.*; do

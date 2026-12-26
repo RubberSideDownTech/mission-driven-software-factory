@@ -1,5 +1,5 @@
 const assert = require("node:assert/strict");
-const { appendFileSync, existsSync, readFileSync, writeFileSync } = require("node:fs");
+const { appendFileSync, closeSync, existsSync, openSync, readFileSync, writeFileSync } = require("node:fs");
 const { spawnSync } = require("node:child_process");
 const { join } = require("node:path");
 const { Given, When, Then } = require("@cucumber/cucumber");
@@ -18,7 +18,7 @@ Given("the operator sets a 60 second doer and 1800 second grade limit", function
 });
 
 Then("the lab rejects {string} before launching either worker", function (name) {
-  assert.notEqual(this.ac6Result.status, 0);
+  assert.equal(this.ac6Result.status, 2);
   assert.ok(this.ac6Result.stderr.includes(name));
   assert.equal(readFileSync(join(this.ac3Fixtures, "events"), "utf8"), "");
   assert.ok(!existsSync(join(this.ac3Fixtures, "at-launch")));
@@ -27,6 +27,8 @@ Then("the lab rejects {string} before launching either worker", function (name) 
 Then("the settings shown and retained before dispatch agree with both executable handoffs", function () {
   const index = plan(this);
   assert.ok(this.ac6Result.stdout.includes("SCB time settings: " + JSON.stringify(index.settings)));
+  assert.ok(readFileSync(join(this.ac3Fixtures, "before"), "utf8")
+    .includes("SCB time settings: " + JSON.stringify(index.settings)));
   const { limits, targets } = index.settings;
   assert.deepEqual(limits.implementation, {
     name: "SCB_DOER_LIMIT_SECONDS", defaultSeconds: 300, seconds: 60, overridden: true,
@@ -41,6 +43,19 @@ Then("the settings shown and retained before dispatch agree with both executable
     name: "SCB_RUN_TARGET_SECONDS", defaultSeconds: null, seconds: null, overridden: false,
   });
   assert.deepEqual(read(join(this.ac3Fixtures, "at-launch")), index.settings);
+  for (const [key, name, seconds] of [
+    ["implementation", "SCB_IMPLEMENTATION_TARGET_SECONDS", 11],
+    ["grading", "SCB_GRADING_TARGET_SECONDS", 10],
+  ]) {
+    assert.deepEqual(targets[key], { name, seconds, defaultSeconds: null, overridden: true });
+  }
+  assert.deepEqual(limits.implementationOverhead, {
+    name: "SCB_DOER_OVERHEAD_SECONDS", defaultSeconds: 900, seconds: 960, overridden: true,
+  });
+  assert.deepEqual(limits.gradingOverhead, {
+    name: "SCB_GRADE_OVERHEAD_SECONDS", defaultSeconds: 600, seconds: 600, overridden: false,
+  });
+  assert.equal(index.launcherDeadlineMs, 1020000);
   const { implementation, grading } = index.results[0].timing;
   assert.equal(implementation.window.seconds, 60);
   assert.equal(grading.window.seconds, 1800);
@@ -58,7 +73,12 @@ if (request.attemptId.startsWith("checkpoint_1-")) {
   writeFileSync(path, JSON.stringify({ ...JSON.parse(readFileSync(path)), status: "completed", reason: null }));
   writeFileSync(attempt, JSON.stringify({ ...JSON.parse(readFileSync(attempt)), outcome: "completed" }));
   process.exitCode = 0;
-} else {
+}`);
+});
+
+Given("the next launcher exits without a result", function () {
+  appendFileSync(line(this), `
+if (!request.attemptId.startsWith("checkpoint_1-")) {
   writeFileSync(join(__dirname, "next-input"), readFileSync(join(directory, request.startingFiles, "work.txt")));
   require("node:fs").unlinkSync(join(directory, "result.json"));
   process.exit(1);
@@ -82,7 +102,7 @@ Then("the original grade and positive deviations survive and checkpoint two star
   assert.equal(last.implementation, "not_started");
 });
 
-Given("the line completes every checkpoint with the selected experiment settings", function () {
+function completeLine() {
   Object.assign(this.ac3Env, {
     SCB_DOER_LIMIT_SECONDS: "42", SCB_GRADE_LIMIT_SECONDS: "1799",
     SCB_GRADING_TARGET_SECONDS: "50", SCB_GRADE_OVERHEAD_SECONDS: "700",
@@ -95,7 +115,9 @@ writeFileSync(resultFile, JSON.stringify({ ...JSON.parse(readFileSync(resultFile
 writeFileSync(attemptFile, JSON.stringify({ ...JSON.parse(readFileSync(attemptFile)), outcome: "completed" }));
 process.exitCode = 0;
 `);
-});
+}
+
+Given("the line completes every checkpoint with the selected experiment settings", completeLine);
 
 Then("all three checkpoints retain their observed stage times and original limits", function () {
   assert.equal(this.ac6Result.status, 0, this.ac6Result.stderr);
@@ -171,4 +193,81 @@ Then("the frozen plan distinguishes a timed out doer from an interrupted diagnos
   assert.equal(first.verdict, null);
   assert.equal(first.timing.grading.elapsedMs, null);
   assert.match(index.reason, /diagnostic grading.*reconcile/);
+});
+
+Given("the line will time out with a usable snapshot", function () {
+  assert.match(readFileSync(line(this), "utf8"), /status: "timed_out"/);
+});
+
+Given("the operator selects elapsed targets and extra launcher overhead", function () {
+  Object.assign(this.ac3Env, {
+    SCB_IMPLEMENTATION_TARGET_SECONDS: "11", SCB_GRADING_TARGET_SECONDS: "10", SCB_DOER_OVERHEAD_SECONDS: "960",
+  });
+  const original = readFileSync(line(this), "utf8");
+  writeFileSync(line(this), original.replace('const directory =', `
+writeFileSync(join(__dirname, "before"), readFileSync(join(__dirname, "display")));
+const directory =`));
+});
+
+When("the operator captures the settings shown before the first launch", function () {
+  const path = join(this.ac3Fixtures, "display");
+  const fd = openSync(path, "wx");
+  try {
+    this.ac6Result = spawnSync(this.ac3Cli, [
+      "run", "--problem", "eve_jump_planner", "--assembly-line", "plain-doer", "--output", "./trial",
+    ], { cwd: this.ac3Cwd, env: this.ac3Env, encoding: "utf8", stdio: ["ignore", fd, "pipe"], timeout: 4000 });
+    assert.ifError(this.ac6Result.error);
+    this.ac6Result.stdout = readFileSync(path, "utf8");
+  } finally {
+    closeSync(fd);
+  }
+});
+
+Given("the first checkpoint consumes over two seconds of a 1023 second hard run limit", function () {
+  completeLine.call(this);
+  this.ac3Env.SCB_RUN_LIMIT_SECONDS = "1023";
+  appendFileSync(this.ac3Env.SCB_ISOLATED_GRADER, `
+Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 2200);
+`);
+});
+
+Then("the first grade remains valid but no time is available to launch checkpoint two safely", function () {
+  const index = plan(this);
+  assert.equal(this.ac6Result.status, 1);
+  assert.match(index.reason, /checkpoint_2.*hard limit.*cleanup/);
+  assert.equal(index.results[0].evaluation, "valid");
+  assert.ok(index.results[0].timing.grading.elapsedMs >= 2200);
+  assert.equal(index.results[0].timing.implementation.window.reserve, 120);
+  assert.equal(index.results[1].timing.implementation, null);
+  assert.equal(readFileSync(join(this.ac3Fixtures, "events"), "utf8").trim().split("\n").length, 2);
+});
+
+Given("a slow catalog check and a one second run limit", function () {
+  this.ac3Env.SCB_RUN_LIMIT_SECONDS = "1";
+  writeFileSync(join(this.ac3Root, "bin", "git"), "#!/bin/sh\nexec sleep 10\n", { mode: 0o700 });
+});
+
+Then("catalog preparation stops at the hard limit before either worker starts", function () {
+  assert.equal(this.ac6Result.status, 1);
+  assert.match(this.ac6Result.stderr, /hard limit.*catalog/);
+  assert.equal(readFileSync(join(this.ac3Fixtures, "events"), "utf8"), "");
+  assert.ok(!existsSync(join(this.ac3Fixtures, "at-launch")));
+});
+
+Given("the grader reports an enforced {string} deadline during {string} grading", function (phase, purpose) {
+  if (purpose === "normal") completeLine.call(this);
+  const codes = { installation: 70, transfer: 71, "evaluation and scoring": 72, collection: 74 };
+  appendFileSync(this.ac3Env.SCB_ISOLATED_GRADER, "\nprocess.exit(" + codes[phase] + ");\n");
+});
+
+Then("the lab retains the {string} deadline during {string} grading without a verdict", function (phase, purpose) {
+  const index = plan(this);
+  const first = index.results[0];
+  assert.equal(this.ac6Result.status, 1);
+  assert.equal(first.evaluation, "failed");
+  assert.equal(first.purpose, purpose);
+  assert.equal(first.verdict, null);
+  const reason = purpose === "normal" ? index.reason : first.secondaryFailure.reason;
+  assert.ok(reason.includes("Grader " + phase + " deadline reached"), reason);
+  if (purpose === "diagnostic") assert.match(index.reason, /timed_out: fixture line timeout/);
 });

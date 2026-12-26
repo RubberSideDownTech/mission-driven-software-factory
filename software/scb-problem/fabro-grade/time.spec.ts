@@ -6,7 +6,8 @@ import { join } from "node:path";
 import { graderLimits } from "../cli/experiment-time.ts";
 import { parseWorkRequest } from "../cli/request.ts";
 import { stage } from "./setup.ts";
-import { runEvaluation } from "./worker.ts";
+import { collectResult, restoreGrade, writeGrade } from "./result.ts";
+import { preparationMs, runEvaluation } from "./worker.ts";
 
 const env = { PATH: "/usr/bin:/bin" };
 
@@ -33,11 +34,39 @@ test("AC-5: the selected grading limit reaches the packaged job and leaves insta
   }
 });
 
-test("AC-5: stop the evaluation process group on its own limit without inventing a test result", () => {
-  const short = runEvaluation(1, ["sleep", "10"], tmpdir(), env);
-  expect(short.evaluation.status).toBeNull();
-  expect(short.evaluation.signal).toBe("SIGKILL");
-  expect(short.elapsedMs).toBeGreaterThanOrEqual(900);
-  expect(short.elapsedMs).toBeLessThan(4000);
-  expect(runEvaluation(2, ["true"], tmpdir(), env).evaluation.status).toBe(0);
+test("AC-5: installation cannot spend unused evaluation time", () => {
+  expect(preparationMs(10, 420)).toBe(10000);
+  expect(() => preparationMs(10, 430)).toThrow("installation deadline");
+  const root = mkdtempSync(join(tmpdir(), "grade-install-"));
+  try {
+    writeFileSync(join(root, "scb-result.json"), JSON.stringify({ stopped: "installation" }));
+    expect(() => collectResult(root, () => {})).toThrow("installation deadline");
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("AC-5: distinguish an enforced deadline from another SIGKILL after transport", async () => {
+  for (const enforced of [true, false]) {
+    const root = mkdtempSync(join(tmpdir(), "grade-deadline-"));
+    try {
+      const command = enforced ? ["sleep", "10"] : ["sh", "-c", "kill -KILL $$"];
+      const observation = await runEvaluation(1, command, root, env);
+      expect(observation.deadlineFired).toBe(enforced);
+      expect(observation.exitCode).toBeNull();
+      expect(observation.signal).toBe("SIGKILL");
+      const grade = join(root, "grade");
+      mkdirSync(grade);
+      writeFileSync(join(grade, "worker-time.json"), JSON.stringify(observation));
+      writeGrade(root, grade, "incomplete");
+      const payload = collectResult(root, () => {});
+      const output = join(root, "destination");
+      mkdirSync(output);
+      expect(() => restoreGrade(payload, output)).toThrow(enforced
+        ? "evaluation and scoring deadline" : "evaluation or scoring failed");
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  }
+  expect((await runEvaluation(2, ["true"], tmpdir(), env)).exitCode).toBe(0);
 });

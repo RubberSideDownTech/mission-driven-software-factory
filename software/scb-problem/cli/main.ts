@@ -278,6 +278,9 @@ retain its outputs, and confirm worker cleanup before exiting 0. A failure
 or timeout stops the run. Use only trusted launchers honoring
 PLAIN_DOER_EXECUTION_SECONDS and graders honoring SCB_GRADE_LIMIT_SECONDS
 and SCB_GRADE_OVERHEAD_SECONDS for the windows assigned by the controller.
+Reserve grader exits 70–75 for confirmed deadlines only: installation,
+transfer, evaluation and scoring, workflow wait, collection, startup (in order).
+These are operational stops; inspect retained evidence and verify release.
 If the launcher reports failure or timeout with usable source, this mode
 grades it once for diagnosis and stops. The index keeps the original stop
 reason and records any later error in the checkpoint's secondaryFailure.

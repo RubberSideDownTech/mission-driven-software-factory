@@ -8,7 +8,7 @@ import { inputDigest, realArtifact, verifyAttemptEvidence } from "./implementati
 import { parseLineResult } from "./implementation-result.ts";
 import { catalogRevision } from "./problems.ts";
 import { sourceDigest } from "./source-tree.ts";
-import type { Window } from "./experiment-time.ts";
+import { allowedMs, GradeDeadline, type Window } from "./experiment-time.ts";
 import type { WorkRequest } from "./request.ts";
 import { trustedExecutable, verifyExecutable, writeJson } from "./run-handoffs.ts";
 
@@ -60,10 +60,11 @@ export function retainAttempt(root: string, id: string) {
   });
 }
 
+type Dispatch = Window & { deadline: number };
 type Evaluation = Extract<WorkRequest, { command: "evaluate" }>;
 
 export function invokeGrader(
-  executable: ReturnType<typeof trustedExecutable>, request: Evaluation, cwd: string, window?: Window,
+  executable: ReturnType<typeof trustedExecutable>, request: Evaluation, cwd: string, window?: Dispatch,
 ) {
   verifyExecutable(executable, "Isolated grader");
   const { source, output, problem, checkpoint } = request;
@@ -79,10 +80,15 @@ export function invokeGrader(
       } : {}),
       ...(executable.path === join(import.meta.dir, "../fabro-grade/grade.ts") && process.env.SCB_FABRO_RUNTIME
         ? { SCB_FABRO_RUNTIME: process.env.SCB_FABRO_RUNTIME } : {}),
-    }, timeout: window?.controllerMs ?? 720_000, killSignal: "SIGKILL",
+    }, timeout: window ? allowedMs(window.deadline, window.controllerMs) : 720_000, killSignal: "SIGKILL",
     stdio: ["ignore", "ignore", "inherit"],
   });
   if (child.error || child.status !== 0) {
+    const deadline = GradeDeadline.fromExit(child.status);
+    if (deadline) throw deadline;
+    if ((child.error as NodeJS.ErrnoException | undefined)?.code === "ETIMEDOUT") {
+      throw new Error("Grader controller deadline reached; reconcile release before dispatching again");
+    }
     throw new Error(`Isolated grade or release failed: ${child.error?.message ?? child.signal ?? child.status}`);
   }
   verifyExecutable(executable, "Isolated grader");
@@ -104,7 +110,7 @@ export function invokeGrader(
 
 export function gradeIsolated(
   executable: ReturnType<typeof trustedExecutable>, request: Evaluation, runRoot: string,
-  submittedDigest: string, disposed?: Set<string>, window?: Window,
+  submittedDigest: string, disposed?: Set<string>, window?: Dispatch,
 ) {
   const file = join(request.output, "../measurement.json");
   const checkpoint = "checkpoint_" + request.checkpoint;
@@ -129,10 +135,10 @@ export function gradeIsolated(
   }
 }
 
-export function archiveSubmission(grader: string) {
+export function archiveSubmission(grader: string, deadline = Infinity) {
   const archive = join(grader, "submission.tar");
   execFileSync("tar", ["-cf", archive, "-C", join(grader, "source"), "."], {
-    env: { PATH: process.env.PATH }, timeout: 30_000,
+    env: { PATH: process.env.PATH }, timeout: allowedMs(deadline, 30_000),
   });
   const digest = createHash("sha256").update(readFileSync(archive)).digest("hex");
   writeFileSync(join(grader, "submission.sha256"), `${digest}  submission.tar\n`, { flag: "wx", mode: 0o600 });

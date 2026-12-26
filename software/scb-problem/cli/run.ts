@@ -15,7 +15,7 @@ import {
 import { evaluate, evaluatorRevision, requireOfflineGrader } from "./evaluate.ts";
 import { archiveSubmission, gradeIsolated, recordFabroRelease, retainAttempt } from "./isolated-grade.ts";
 import { sourceDigest } from "./source-tree.ts";
-import { beginStage, deviation, endStage, resolveTimeSettings, stageWindow, type Stage, type Timing } from "./experiment-time.ts";
+import { allowedMs, InvalidTimeSetting, beginStage, deviation, endStage, resolveTimeSettings, stageWindow, type Stage, type Timing } from "./experiment-time.ts";
 
 type RunRequest = Extract<WorkRequest, { command: "run" }>;
 type Reply = { code: 0 | 1 | 2; text: string };
@@ -62,25 +62,25 @@ function describe(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
-export function isolatedGrader() {
+export function isolatedGrader(deadline = Infinity) {
   const path = process.env.SCB_ISOLATED_GRADER;
   if (!path) throw new Error("Set SCB_ISOLATED_GRADER to the trusted evaluation and release executable.");
   const executable = trustedExecutable(path);
   if (executable.path === join(import.meta.dir, "../fabro-grade/grade.ts")) {
     const { checkRuntime }: typeof import("../fabro-grade/setup.ts") = require("../fabro-grade/setup.ts");
-    checkRuntime();
+    checkRuntime(undefined, deadline);
   }
   return executable;
 }
 
-function selectGrader(mode: RunMode) {
+function selectGrader(mode: RunMode, deadline: number) {
   if (mode === "fixture") {
     const path = process.env.SCB_OFFLINE_EVALUATOR;
     if (!path) throw new Error("Set SCB_OFFLINE_EVALUATOR to a trusted controlled evaluation executable.");
     return { kind: "fixture", executable: trustedExecutable(path) } as const;
   }
   if (mode === "isolated") {
-    return { kind: "isolated", executable: isolatedGrader() } as const;
+    return { kind: "isolated", executable: isolatedGrader(deadline) } as const;
   }
   requireOfflineGrader();
   if (!process.env.SCB_ROOT) throw new Error("Set SCB_ROOT to the provisioned offline checkout.");
@@ -97,12 +97,14 @@ export async function runOffline(request: RunRequest, mode: RunMode): Promise<Re
     const start = performance.now();
     const elapsed = () => Math.ceil(performance.now() - start);
     const settings = mode === "isolated" ? resolveTimeSettings(process.env) : null;
+    const deadline = settings ? start + settings.limits.run.seconds * 1000 : Infinity;
     const line = readAssemblyLine(request.line);
     if (line.status === "invalid-input") return { code: 2, text: `scb run: ${line.reason}` };
-    const plan = readRunPlan(process.env.SCBENCH_PROBLEMS_PATH, request.problem);
+    const plan = readRunPlan(process.env.SCBENCH_PROBLEMS_PATH, request.problem, deadline);
     if (!plan.ok) return { code: 2, text: `scb run: ${plan.reason}` };
     const output = outputLocation(request.output, plan.repo);
-    const grading = selectGrader(mode);
+    allowedMs(deadline, 30_000);
+    const grading = selectGrader(mode, deadline);
     const assetPaths = plan.assets.map(({ path }) => path);
     const launcher = trustedExecutable(join(assemblyLineDirectory, line.launcher), assemblyLineDirectory);
     const timeoutMs = settings
@@ -162,7 +164,11 @@ export async function runOffline(request: RunRequest, mode: RunMode): Promise<Re
         row.timing[kind] = timing;
         index.reason = (lineFailure ? lineFailure + ". " : "") +
           `${checkpoint} ${stage}: no final outcome; reconcile before dispatching again.`;
-        return timing.window;
+        const reserveMs = kind === "implementation" ? 120_000 : 30_000;
+        return {
+          ...timing.window,
+          deadline: Math.min(deadline - reserveMs, start + timing.startedAtMs + timing.window.controllerMs),
+        };
       };
       const finish = (kind: Stage) => {
         const timing = row.timing?.[kind];
@@ -186,7 +192,7 @@ export async function runOffline(request: RunRequest, mode: RunMode): Promise<Re
         const result = await launchTask(launcher, attempt, attemptId, task, plan.assets, startingSource, () => {
           const window = begin("implementation");
           if (window) update();
-          return window ?? { controllerMs: timeoutMs };
+          return window ?? { controllerMs: timeoutMs, deadline: Infinity };
         });
         finish("implementation");
         row.implementation = result.status;
@@ -256,7 +262,7 @@ export async function runOffline(request: RunRequest, mode: RunMode): Promise<Re
           stage = "submission archival";
           index.reason = lineFailure ?? `${checkpoint}: grade retained; archival unconfirmed.`;
           update();
-          archiveSubmission(grader);
+          archiveSubmission(grader, deadline);
           row.submission = `${graderRelative}/submission.tar`;
           row.digest = `${graderRelative}/submission.sha256`;
         }
@@ -294,6 +300,7 @@ export async function runOffline(request: RunRequest, mode: RunMode): Promise<Re
       : "Pinned offline grading complete (trusted catalog launcher).";
     return { code: 0, text: `${outcome} Evidence: ${indexPath}` };
   } catch (error) {
+    if (error instanceof InvalidTimeSetting) return { code: 2, text: `scb run: ${error.message}. See scb run --help.` };
     return error instanceof InvalidOutput
       ? { code: 2, text: `scb run: Invalid --output ${JSON.stringify(request.output)}: ${error.message}` }
       : { code: 1, text: `scb run: ${describe(error)} See scb run --help.` };

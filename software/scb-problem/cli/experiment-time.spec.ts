@@ -41,3 +41,8 @@ test("AC-5: matching worker, workflow and controller windows only for experiment
   expect(graderLimits({ ...env, SCB_GRADE_OVERHEAD_SECONDS: "601" }))
     .toMatchObject({ execution: 1800, node: 2250, controller: 2401 });
 });
+
+test("AC-5: a grade does not start a fresh archival allowance past the run deadline", async () => {
+  const { archiveSubmission } = await import("./isolated-grade.ts");
+  expect(() => archiveSubmission("/nonexistent", performance.now() - 1)).toThrow("Run hard limit reached");
+});

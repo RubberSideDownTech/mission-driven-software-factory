@@ -1,3 +1,11 @@
+export class InvalidTimeSetting extends Error {}
+
+export function allowedMs(deadline: number, maximum: number) {
+  const remaining = Math.floor(deadline - performance.now());
+  if (remaining < 1) throw new Error("Run hard limit reached");
+  return Math.min(maximum, remaining);
+}
+
 const stageMax = 86_400;
 const runMax = 2_000_000;
 
@@ -8,10 +16,10 @@ const experimentDefaults = {
 export function resolveTimeSettings(env: NodeJS.ProcessEnv, defaults: Partial<Record<keyof typeof experimentDefaults, number>> = experimentDefaults) {
   function seconds(name: string, declared: number | null, maximum: number, minimum = 1) {
     const value = env[name];
-    if (value !== undefined && !/^[1-9][0-9]*$/u.test(value)) throw new Error(`Invalid ${name}: use whole seconds`);
+    if (value !== undefined && !/^[1-9][0-9]*$/u.test(value)) throw new InvalidTimeSetting(`Invalid ${name}: use whole seconds`);
     const effective = value === undefined ? declared : Number(value);
     if (effective !== null && !(effective >= minimum && effective <= maximum)) {
-      throw new Error(`Invalid ${name}: expected ${minimum}–${maximum} seconds`);
+      throw new InvalidTimeSetting(`Invalid ${name}: expected ${minimum}–${maximum} seconds`);
     }
     return { name, defaultSeconds: declared, seconds: effective, overridden: value !== undefined };
   }
@@ -38,7 +46,7 @@ export function resolveTimeSettings(env: NodeJS.ProcessEnv, defaults: Partial<Re
   };
   const names = [...Object.values(settings.targets), ...Object.values(settings.limits)].map(item => item.name);
   for (const name of Object.keys(env)) {
-    if (/^SCB_.*_SECONDS$/u.test(name) && !names.includes(name)) throw new Error("Unknown time setting " + name);
+    if (/^SCB_.*_SECONDS$/u.test(name) && !names.includes(name)) throw new InvalidTimeSetting("Unknown time setting " + name);
   }
   return settings;
 }
@@ -94,4 +102,20 @@ export function beginStage(settings: Settings, stage: Stage, elapsedMs: number):
 export function endStage(settings: Settings, stage: Stage, timing: Timing, elapsedMs: number) {
   timing.elapsedMs = elapsedMs - timing.startedAtMs;
   timing.deviationMs = deviation(timing.elapsedMs, settings.targets[stage]);
+}
+
+const gradeDeadlines = ["installation", "transfer", "evaluation and scoring", "workflow wait", "collection", "startup"] as const;
+
+export class GradeDeadline extends Error {
+  readonly exitCode: number;
+
+  constructor(stage: typeof gradeDeadlines[number]) {
+    super("Grader " + stage + " deadline reached");
+    this.exitCode = 70 + gradeDeadlines.indexOf(stage);
+  }
+
+  static fromExit(code: number | null) {
+    const stage = code === null ? undefined : gradeDeadlines[code - 70];
+    return stage && new GradeDeadline(stage);
+  }
 }

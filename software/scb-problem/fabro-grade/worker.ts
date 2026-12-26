@@ -1,20 +1,47 @@
-import { spawnSync } from "node:child_process";
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { spawn, spawnSync } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { GradeDeadline } from "../cli/experiment-time.ts";
 import { parseWorkRequest } from "../cli/request.ts";
 import { writeGrade } from "./result.ts";
 import { unpack } from "./tree.ts";
 
-export function runEvaluation(evaluationSeconds: number, command: string[], root: string, env: NodeJS.ProcessEnv) {
+export function preparationMs(started: number, now: number) {
+  if (started === 0) return undefined;
+  const remaining = Math.floor((420 - (now - started)) * 1000);
+  if (!Number.isFinite(remaining) || started < 0 || now < started || remaining < 1) {
+    throw new GradeDeadline("installation");
+  }
+  return remaining;
+}
+
+export async function runEvaluation(evaluationSeconds: number, command: string[], root: string, env: NodeJS.ProcessEnv) {
   const started = performance.now();
-  const evaluation = spawnSync("timeout", [
-    "--signal=KILL", String(evaluationSeconds), ...command,
-  ], {
-    cwd: root, timeout: (evaluationSeconds + 5) * 1000, killSignal: "SIGKILL", stdio: ["ignore", "ignore", "inherit"],
-    env,
+  const child = spawn(command[0], command.slice(1), {
+    cwd: root, detached: true, stdio: ["ignore", "ignore", "inherit"], env,
   });
-  const elapsedMs = Math.round(performance.now() - started);
-  return { evaluation, elapsedMs };
+  let deadlineFired = false;
+  const timer = setTimeout(() => {
+    if (!child.pid || child.signalCode !== null || child.exitCode !== null) return;
+    deadlineFired = true;
+    try {
+      process.kill(-child.pid, "SIGKILL");
+    } catch {
+      child.kill("SIGKILL");
+    }
+  }, evaluationSeconds * 1000);
+  try {
+    const error = await new Promise<string | null>(resolve => {
+      child.once("error", (cause: NodeJS.ErrnoException) => resolve(cause.code ?? "spawn failed"));
+      child.once("exit", () => resolve(null));
+    });
+    return {
+      evaluationSeconds, deadlineFired, elapsedMs: Math.round(performance.now() - started),
+      exitCode: child.exitCode, signal: child.signalCode, error,
+    };
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 if (import.meta.main) {
@@ -27,9 +54,21 @@ if (import.meta.main) {
   const root = mkdtempSync("/tmp/evaluation-");
   const args = ["--problem", problem, "--checkpoint", checkpoint, "--source", join(root, "source"), "--output", join(root, "grade")];
   if (!parseWorkRequest("evaluate", args).ok) throw new Error("Invalid evaluation request");
-  unpack(source, join(root, "source"));
-  cpSync("/opt/scb-lab/seed", join(root, "cache"), { recursive: true, verbatimSymlinks: true });
-  const { evaluation, elapsedMs } = runEvaluation(evaluationSeconds,
+  const remaining = () => preparationMs(Number(process.argv[2]), Number(readFileSync("/proc/uptime", "utf8").split(" ")[0]));
+  try {
+    remaining();
+    unpack(source, join(root, "source"));
+    const seed = spawnSync("cp", ["-a", "/opt/scb-lab/seed", join(root, "cache")], {
+      timeout: remaining(), killSignal: "SIGKILL", stdio: "ignore",
+    });
+    remaining();
+    if (seed.error || seed.status !== 0) throw new Error("Cannot prepare the offline cache");
+  } catch (error) {
+    if (!(error instanceof GradeDeadline)) throw error;
+    writeFileSync("scb-result.json", JSON.stringify({ stopped: "installation" }), { flag: "wx" });
+    process.exit(0);
+  }
+  const evaluation = await runEvaluation(evaluationSeconds,
     ["/opt/scb-job/software/scb-problem/scb", "evaluate", ...args], root, {
       PATH: "/opt/scb-lab/bin:/opt/scb-lab/python/bin:/usr/local/bin:/usr/bin:/bin",
       HOME: root, TMPDIR: root, SCB_ROOT: "/opt/scb-lab/scb", SCB_CHECK_VENV: "/opt/scb-lab/check",
@@ -38,11 +77,8 @@ if (import.meta.main) {
     });
   const grade = join(root, "grade");
   mkdirSync(grade, { recursive: true, mode: 0o700 });
-  writeFileSync(join(grade, "worker-time.json"), JSON.stringify({
-    evaluationSeconds, elapsedMs, exitCode: evaluation.status, signal: evaluation.signal,
-    error: (evaluation.error as NodeJS.ErrnoException | undefined)?.code ?? null,
-  }), { flag: "wx", mode: 0o600 });
-  if (evaluation.error || evaluation.status !== 0) {
+  writeFileSync(join(grade, "worker-time.json"), JSON.stringify(evaluation), { flag: "wx", mode: 0o600 });
+  if (evaluation.deadlineFired || evaluation.error || evaluation.exitCode !== 0) {
     for (const log of ["evaluation.stdout.log", "evaluation.stderr.log", "quality.stderr.log"]) {
       const path = join(root, "grade", log);
       if (existsSync(path)) console.error(log + ": " + readFileSync(path, "utf8").slice(-4096));

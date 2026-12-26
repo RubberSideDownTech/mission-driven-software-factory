@@ -8,15 +8,17 @@ function json(path) {
   return JSON.parse(readFileSync(path, "utf8"));
 }
 
-Given("the isolated fixture line reports a timeout with a usable snapshot", function () {
+function isolatedLine() {
   const fixture = join(__dirname, "fixtures", "ac-6-timeout.cjs");
   writeFileSync(join(this.ac3Fixtures, "plain-doer.cjs"),
     `#!${process.execPath}\n${readFileSync(fixture, "utf8")}`, { mode: 0o700 });
   this.ac3Env.SCB_RUN_MODE = "isolated";
   delete this.ac3Env.SCB_OFFLINE_EVALUATOR;
-});
+}
 
-Given("the diagnostic handoff encounters {string}", function (condition) {
+Given("the isolated fixture line reports a timeout with a usable snapshot", isolatedLine);
+
+function isolatedGrader(condition) {
   this.ac6Condition = condition;
   writeFileSync(join(this.ac3Fixtures, "stop"), condition);
   if (condition === "archive failure") {
@@ -27,6 +29,13 @@ Given("the diagnostic handoff encounters {string}", function (condition) {
     `#!${process.execPath}\n${readFileSync(join(__dirname, "fixtures", "ac-6-grader.cjs"), "utf8")}`,
     { mode: 0o700 });
   this.ac3Env.SCB_ISOLATED_GRADER = grader;
+}
+
+Given("the diagnostic handoff encounters {string}", isolatedGrader);
+
+Given("the lab has isolated executable handoffs for timing controls", function () {
+  isolatedLine.call(this);
+  isolatedGrader.call(this, "no failure");
 });
 
 When("the operator runs the isolated whole-problem fixture", { timeout: 45_000 }, function () {
