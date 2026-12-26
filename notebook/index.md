@@ -22,6 +22,7 @@ The dated notes preserve questions and sources from before publication. The Dece
 |---|---|
 | Did correcting the grading environment change what passed? | [Calibration brief](experiments/scb-sol-medium.md) · [Same submissions, different grades](entries/2026-12-26-scb-regrade.md) · [Who chose the blocked path?](entries/2026-12-26-scb-write-contract.md) |
 | Can a clean build replace private grading packages? | [Offline installation and storage checks](entries/2026-12-26-scb-offline-build.md) |
+| Would downloading dependencies on the worker simplify grading? | [Who needs network access?](entries/2026-12-26-scb-network.md) |
 | Did a time limit actually stop grading? | [Late, stopped or never observed?](entries/2026-12-26-scb-time.md) |
 | What survives controller loss? | [Interrupted attempts and ambiguous worker release](entries/2026-12-26-scb-interruption.md) |
 | Does a stopped run need a recovery command? | [Manual handoff with fresh operators](entries/2026-12-26-scb-manual-handoff.md) |
