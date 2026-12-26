@@ -20,6 +20,8 @@ The dated notes preserve questions and sources from before publication. The Dece
 
 | If you need to decide… | Start here |
 |---|---|
+| Did correcting the grading environment change what passed? | [Calibration brief](experiments/scb-sol-medium.md) · [Same submissions, different grades](entries/2026-12-26-scb-regrade.md) · [Who chose the blocked path?](entries/2026-12-26-scb-write-contract.md) |
+| Who decides whether a setup warning changes a grade? | [Benchmark grading and measurement integrity](entries/2026-12-24-benchmark-grading.md) |
 | Can we trust a decision reviewer’s pass? | [Decision lab: what we measured and where to resume](entries/2026-12-22-decision-lab-handoff.md) |
 | Can we switch from Pi CLI to Roam? | [First launch and recovery checks after a rebuild](entries/2026-12-22-pi-roam.md) |
 | What can the factory repo bootstrap for Roam? | [Compatibility, live configuration checks and the first owner sign-in](entries/2026-12-24-roam-bootstrap.md) |
