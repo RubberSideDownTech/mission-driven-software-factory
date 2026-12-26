@@ -198,16 +198,25 @@ export async function runOffline(request: RunRequest, mode: RunMode): Promise<Re
         if (measurement) row.evidence = `${checkpoint}/`;
         const attempt = mkdtempSync(join(attempts, `${checkpoint}-`));
         const attemptId = basename(attempt);
-        row.attemptIds.push(attemptId);
-        row.implementation = null;
-        stage = "implementation";
+        const markStarted = () => {
+          row.attemptIds.push(attemptId);
+          row.implementation = null;
+          stage = "implementation";
+        };
         if (settings) index.reason = `${checkpoint}: preparing implementation handoff; no dispatch recorded.`;
+        else markStarted();
         update();
         let retainAttempt: (() => void) | undefined;
         const result = await launchTask(launcher, attempt, attemptId, task.resolved, plan.assets, startingSource, () => {
-          if (measurement) retainAttempt = stageAttempt(attempt, attemptId);
+          if (measurement) {
+            retainAttempt = stageAttempt(attempt, attemptId);
+            stage = "implementation";
+          }
           const window = begin("implementation");
-          if (window) update();
+          if (window) {
+            markStarted();
+            update();
+          }
           return window ?? { controllerMs: timeoutMs, deadline: Infinity };
         });
         finish("implementation");

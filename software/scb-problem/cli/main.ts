@@ -289,7 +289,8 @@ The originalStatement path is relative to that directory. Each grader attempt
 records the submittedSource path relative to the run, the line attempt ID and
 the submitted tree digest. It is not an archive checksum or proof of release.
 If the line did not return, attempts/<id>/attempt.json can identify the staged
-inputs while leaving the outcome and usage null. Check the attempt directory
+inputs while leaving the outcome and usage null. The supplied/ copy of the
+inputs is separate from the launcher's input/ tree. Check the attempt directory
 for partial logs. Never select an unindexed result or infer a grade from files.
 Set SCB_FACTORY_REVISION to the tested Git SHA for the index. Use a launcher
 with v1 attempt evidence. The controller does not provide isolation itself.

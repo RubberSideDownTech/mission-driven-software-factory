@@ -25,27 +25,27 @@ Then("a fresh reader can repeat analysis after moving the stopped run", { timeou
   this.moved = join(root, "moved");
   renameSync(join(this.ac3Cwd, "trial"), this.moved);
   for (const output of ["first", "repeat"]) {
-    execFileSync(this.ac3Cli, ["analyze", "--run", "moved", "--output", output], {
+    execFileSync(this.analysisCli ?? this.ac3Cli, ["analyze", "--run", "moved", "--output", output], {
       cwd: root, env: { PATH: this.ac3Env.PATH, HOME: this.ac3Env.HOME }, timeout: 5000,
     });
   }
   const report = read(join(root, "first/report.json"));
   assert.deepEqual(report, read(join(root, "repeat/report.json")));
-  assert.equal(report.run.elapsedMs, null);
+  assert.equal(report.run.elapsedMs, read(join(this.moved, "problem-run.json")).elapsedMs);
   assert.equal(report.checkpoints.length, 3);
   assert.equal(report.checkpoints[0].verdict.selected, false);
   assert.equal(report.checkpoints[1].measurement, null);
   this.first = report.checkpoints[0];
+  if (!this.first.attempts.length) return;
   this.attempt = join(this.moved, "attempts", this.first.attempts[0].attemptId);
   this.record = this.first.attempts[0].record.data;
 });
 
-Then("the indexed checkpoint retains the original and resolved inputs and no grader attempts", function () {
+Then("the indexed checkpoint retains the original and resolved inputs", function () {
   const { measurement, evidence } = this.first;
   assert.ok(measurement?.data, "missing measurement record for a started checkpoint");
   assert.equal(measurement.path, evidence + "measurement.json");
   assert.equal(measurement.data.checkpoint, this.first.checkpoint);
-  assert.deepEqual(measurement.data.graderAttempts, []);
   assert.equal(measurement.data.quality, null);
   const original = readFileSync(join(this.moved, evidence, measurement.data.originalStatement), "utf8");
   const expected = execFileSync("git", ["-C", this.ac3Env.SCBENCH_PROBLEMS_PATH, "show",
@@ -63,7 +63,12 @@ Then("the indexed checkpoint retains the original and resolved inputs and no gra
   assert.ok(existsSync(join(this.attempt, this.record.startingFiles)));
 });
 
+Then("the reader sees no grader attempts", function () {
+  assert.deepEqual(this.first.measurement.data.graderAttempts, []);
+});
+
 Then("the attempt has no observed line outcome, source, usage or duration", function () {
+  assert.equal(read(join(this.moved, "problem-run.json")).elapsedMs, null);
   assert.equal(this.record.attemptId, this.first.attempts[0].attemptId);
   for (const key of ["runId", "outcome", "snapshot", "requested", "observed", "elapsedMs", "tokens", "chargeUsd"]) {
     assert.equal(this.record[key], null, key);
@@ -75,6 +80,7 @@ Then("the attempt has no observed line outcome, source, usage or duration", func
 });
 
 Then("the interrupted measurement identifies the submitted snapshot and one pending grading attempt", function () {
+  assert.equal(read(join(this.moved, "problem-run.json")).elapsedMs, null);
   const attempts = this.first.measurement.data.graderAttempts;
   assert.equal(attempts.length, 1);
   const [grade] = attempts;
@@ -133,4 +139,38 @@ Then("the original timeout stands and the changed submission prevents verdict se
   assert.equal(measurement.graderAttempts[0].status, "failed");
   assert.equal(measurement.graderAttempts[0].submittedSource.attemptId, row.attemptIds[0]);
   assert.equal(measurement.quality, null);
+});
+
+Then("the replacement is distinct from the retained task", function () {
+  const request = read(join(this.attempt, "request.json"));
+  assert.notEqual(request.requirements, this.record.inputs.requirements);
+  assert.equal(readFileSync(join(this.attempt, request.requirements), "utf8"), "replacement");
+});
+
+Given("the controller is interrupted while staging the line inputs", function () {
+  const hook = join(this.ac3Root, "interrupt.cjs");
+  writeFileSync(hook, `
+const fs = require("node:fs");
+const write = fs.writeFileSync;
+fs.writeFileSync = (path, ...args) => {
+  if (String(path).endsWith("/input/task.md")) process.kill(process.pid, "SIGKILL");
+  return write(path, ...args);
+};
+`);
+  const wrapper = join(this.ac3Root, "interrupt");
+  writeFileSync(wrapper, `#!/bin/sh
+exec bun --preload "${hook}" "${this.ac3Cli}" "$@"
+`, { mode: 0o700 });
+  this.analysisCli = this.ac3Cli;
+  this.ac3Cli = wrapper;
+});
+
+Then("the started checkpoint identifies preparation but no dispatched attempt", function () {
+  const index = read(join(this.moved, "problem-run.json"));
+  assert.match(index.reason, /preparing implementation handoff/);
+  assert.equal(index.elapsedMs, null);
+  assert.deepEqual(this.first.attempts, []);
+  assert.equal(this.first.implementation, "not_started");
+  assert.deepEqual(this.first.measurement.data.graderAttempts, []);
+  assert.equal(readFileSync(join(this.ac3Fixtures, "events"), "utf8"), "");
 });

@@ -7,7 +7,7 @@ import { evaluatorRevision, validateVerdict } from "./evaluate.ts";
 import { inputDigest, realArtifact, verifyAttemptEvidence, type StagedInputs } from "./implementation-evidence.ts";
 import { parseLineResult } from "./implementation-result.ts";
 import { catalogRevision } from "./problems.ts";
-import { sourceDigest } from "./source-tree.ts";
+import { copySource, sourceDigest } from "./source-tree.ts";
 import { allowedMs, GradeDeadline, type Window } from "./experiment-time.ts";
 import type { WorkRequest } from "./request.ts";
 import { replaceJson, trustedExecutable, verifyExecutable, writeJson } from "./run-handoffs.ts";
@@ -41,20 +41,22 @@ export function beginCheckpoint(run: string, checkpoint: string, statement: Buff
   return { originalStatement };
 }
 
-const inputs = { requirements: "input/task.md", assets: "input/assets/" };
-const startingFiles = "input/source/";
+const inputs = { requirements: "supplied/task.md", assets: "supplied/assets/" };
+const startingFiles = "supplied/source/";
 
 function suppliedInputs(root: string): StagedInputs {
   return {
-    requirements: inputDigest(realArtifact(root, inputs.requirements, "file")),
-    assets: inputDigest(realArtifact(root, inputs.assets.slice(0, -1), "directory")),
-    startingFiles: inputDigest(realArtifact(root, startingFiles.slice(0, -1), "directory")),
+    requirements: inputDigest(realArtifact(root, "task.md", "file")),
+    assets: inputDigest(realArtifact(root, "assets", "directory")),
+    startingFiles: inputDigest(realArtifact(root, "source", "directory")),
     emptyStart: false,
   };
 }
 
 export function stageAttempt(root: string, id: string) {
-  const expected = suppliedInputs(root);
+  const staged = join(root, "input");
+  const expected = suppliedInputs(staged);
+  copySource(staged, join(root, "supplied"));
   const file = join(root, "attempt.json");
   writeJson(file, {
     attemptId: id, runId: null, inputs, startingFiles, snapshot: null, outcome: null,
@@ -74,9 +76,11 @@ function retainAttempt(root: string, id: string, expected: StagedInputs) {
   const report = parseLineResult(readObject(realArtifact(root, "result.json", "file")), id);
   if (report.kind !== "reported") throw new Error(report.reason);
   const result = report.result;
-  const observed = suppliedInputs(root);
-  for (const key of ["requirements", "assets", "startingFiles"] as const) {
-    if (observed[key] !== expected[key]) throw new Error("Changed supplied input: " + key);
+  for (const directory of ["supplied", "input"]) {
+    const observed = suppliedInputs(realArtifact(root, directory, "directory"));
+    for (const key of ["requirements", "assets", "startingFiles"] as const) {
+      if (observed[key] !== expected[key]) throw new Error("Changed supplied input: " + key);
+    }
   }
   verifyAttemptEvidence(root, id, result, expected, [], result.snapshot);
   const record = readObject(join(root, result.evidence, "attempt.json"));
