@@ -4,6 +4,20 @@
 
 **Start here as an implementer:** read the [capability contracts](capabilities_spec.md), then [Deploy AC-1](../../stories/deploy-private-factory-fd425312-a8f9-4600-8fe8-dd4175eb0272.md#ac-1). Confirm agreement before coding. The first deliverable is a useful plan from the repository’s Pi CLI agent, not a server, a new CLI or a provider selection exercise.
 
+## From feedback to working software
+
+Use [Deploy AC-1](../../stories/deploy-private-factory-fd425312-a8f9-4600-8fe8-dd4175eb0272.md#ac-1) for the first pass. The story proposes a change. The [capability map](capabilities_spec.md) identifies which promises to implement. Evidence says which ones a particular build actually met. Check the starting point rather than assuming the last build still matches today’s intent.
+
+| Step | First pass: planning without provisioning |
+|---|---|
+| Discover the decision | The operator wants to judge a private installation before choosing a cloud project. A missing project should prevent claims of live verification, not prevent an estimate. |
+| Agree on the change | Confirm the example and the rule in the operator’s words. [Refine shared meanings](../../decisions/0015-refine-domain-knowledge-from-stories.md) only where needed. Agree on the criterion and record the baseline before coding. |
+| Decide what would count as evidence | Vary only controller size in a priced fixture. The compute estimate should follow the fixture. The requested region, missing project and absence of infrastructure changes should not vary. An identical canned answer must fail even if it sounds credible. |
+| Build and verify | Implement only the pipeline’s local planning stage and its Pi CLI handoff. Check the calculation separately from the [fresh-session exercise](../../notebook/experiments/roam-deployment-plan.md). Inspect effects independently of what Pi says. |
+| Review and learn | Follow the [independent handoff](../implementation_spec.md#hand-off). Link evidence to the assessed revision and criterion. A passing result is not deployment authority. Ask whether the operator can decide what to do next. Feed missing or misleading information back into discovery. |
+
+The [reconstruction exercise](../../notebook/experiments/roam-deployment-plan.md#can-another-builder-reconstruct-the-planner) asks whether the retained information is sufficient. The [sandbox investigation](../../notebook/entries/2026-12-25-roam-deployment-gaps.md#can-a-local-container-rehearse-installation) concerns a later installation, not a dependency of this slice.
+
 ## Who uses the factory? · C4 context
 
 ```mermaid
