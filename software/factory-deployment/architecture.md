@@ -8,6 +8,22 @@
 
 Use [Deploy AC-1](../../stories/deploy-private-factory-fd425312-a8f9-4600-8fe8-dd4175eb0272.md#ac-1) for the first pass. The story proposes a change. The [capability map](capabilities_spec.md) identifies which promises to implement. Evidence says which ones a particular build actually met. Check the starting point rather than assuming the last build still matches today’s intent.
 
+```mermaid
+flowchart TD
+    F[Outer loop feedback] --> D[Discover the need through examples]
+    D --> S[Propose a change in a story]
+    S --> K[Check shared meanings and refine if needed]
+    K --> A[Agree on the behavioral contract]
+    A --> E[Define checks for changed and unchanged promises]
+    E --> B[Implement and verify]
+    B --> R{Independent review}
+    R -->|Correction| B
+    R -->|Unclear intent| D
+    R -->|Passed| C[Ready for a delivery decision]
+    C -->|Authorized delivery| O[Observe the outcome with the operator]
+    O --> F
+```
+
 | Step | First pass: planning without provisioning |
 |---|---|
 | Discover the decision | The operator wants to judge a private installation before choosing a cloud project. A missing project should prevent claims of live verification, not prevent an estimate. |
