@@ -496,6 +496,7 @@ When("the caller invokes the catalog launcher with only the attempt directory", 
   assert.equal(example, "./plain-doer/launch ./attempt");
   assert.ok(!existsSync(join(this.fixture, "calls.jsonl")), "help started Fabro");
   this.launchHelp = help.stdout;
+  assert.match(help.stdout, /PLAIN_DOER_WAIT_SECONDS[\s\S]*integer seconds from 1 up to the default/);
   const args = this.attempt === join(this.root, "attempt") ? example.split(" ").slice(1) : [this.attempt];
   this.result = await launchTask(this, args, this.runAttemptChild);
 });
@@ -910,6 +911,25 @@ Then("the registered workflows and retained limits show two hours and then five 
 Then("each controller allows for the doer and final sealing", function () {
   assert.deepEqual(this.limits.map(({ waitMs, fabroWaitSeconds }) => [waitMs, fabroWaitSeconds]),
     [[7500000, 7560], [390000, 450]]);
+});
+
+When("the caller chooses a one-minute doer limit and a two-minute post-upload watchdog", { timeout: 35_000 }, function () {
+  this.launchEnv.PLAIN_DOER_EXECUTION_SECONDS = "60";
+  this.launchEnv.PLAIN_DOER_WAIT_SECONDS = "120";
+  this.launchEnv.PLAIN_DOER_FIXTURE_WAIT = "420";
+  this.result = launchTask(this, [this.attempt]);
+});
+
+Then("the registered workflow limits the doer to one minute and the evidence records both limits", { timeout: 35_000 }, function () {
+  assert.equal(this.result.status, 0, this.result.stderr);
+  const graph = join(this.fixture, "launched.fabro");
+  validate(graph, this.root);
+  assert.match(read(graph), /doer \[shape=box, timeout="60s"/);
+  const result = JSON.parse(read(join(this.attempt, "result.json")));
+  const { limits } = JSON.parse(read(join(this.attempt, result.evidence, "configuration.json")));
+  assert.equal(limits.executionSeconds, 60);
+  assert.equal(limits.waitMs, 120000);
+  assert.equal(limits.fabroWaitSeconds, 420);
 });
 
 When("the caller chooses {string} as the doer execution seconds", function (value) {

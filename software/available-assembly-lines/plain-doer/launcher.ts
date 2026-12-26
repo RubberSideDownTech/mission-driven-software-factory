@@ -111,7 +111,7 @@ PLAIN_DOER_UPLOAD_SECONDS may shorten the controller's task upload window
 (integer 1–${maxUploadSeconds}; default ${maxUploadSeconds}). If the first copy
 is refused, the launcher checks for a terminal run before retrying.
 PLAIN_DOER_WAIT_SECONDS may shorten the controller's post-upload worker wait
-(integer seconds up to the default: 390 when execution is unset, otherwise
+(integer seconds from 1 up to the default: 390 when execution is unset, otherwise
 the selected execution seconds plus 300 for seed, seal and orchestration).
 The Fabro wait command allows 60 seconds beyond that default. Neither wait
 extends the doer timeout. If the local Fabro wait

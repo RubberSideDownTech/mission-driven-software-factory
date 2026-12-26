@@ -283,6 +283,13 @@ Feature: Accept a task without a benchmark (plain-doer story ace5ea3d-da9d-4c18-
     And each controller allows for the doer and final sealing
 
   @scb-limits-ac-5
+  Scenario: A one-minute limit is not raised to the five-minute default (SCB limits c9cb5a9b, AC-5)
+    Given a private greeting-task request with starting files
+    And a controlled Fabro command that completes the workflow
+    When the caller chooses a one-minute doer limit and a two-minute post-upload watchdog
+    Then the registered workflow limits the doer to one minute and the evidence records both limits
+
+  @scb-limits-ac-5
   Scenario Outline: Refuse an invalid execution limit before calling Fabro (SCB limits c9cb5a9b, AC-5)
     Given a private greeting-task request with starting files
     And a controlled Fabro command that completes the workflow

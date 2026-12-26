@@ -339,13 +339,16 @@ function inspectSubmittedRun() {
     },
     clone: { enabled: false },
   };
+  const graph = fs.readFileSync(join(root, "launched.fabro"), "utf8");
   const inspected = {
     run_id: runId,
     status: { kind: "submitted", reason: "fixture-private-submitted-detail" },
     run_spec: {
       run_id: runId,
       workflow_version_id: workflowVersion,
-      graph_source: behavior === "changes the doer timeout" ? "another graph" : fs.readFileSync(join(root, "launched.fabro"), "utf8"),
+      graph_source: behavior === "changes the doer timeout"
+        ? graph.replace('doer [shape=box, timeout="5m"', 'doer [shape=box, timeout="6m"')
+        : graph,
       target: { kind: "none" },
       settings: { run: effectiveRun },
     },
