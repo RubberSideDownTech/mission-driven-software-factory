@@ -62,6 +62,41 @@ test("AC-3: a retained worker is not removed just because the workflow succeeded
   }
 });
 
+test("AC-3: a matching worker and successful outcome do not cancel a release problem", () => {
+  const directory = mkdtempSync(join(tmpdir(), "disposal-"));
+  try {
+    for (const id of ["plain-doer", "scb-grader"]) {
+      for (const kind of ["succeeded", "failed"]) {
+        const run = { environment: { ...environment, id } };
+        writeFileSync(join(directory, "run.json"), JSON.stringify({
+          spec: { run_id: "trial", settings: { run } }, status: { kind },
+          sandbox: { instance: { provider: "daytona", runtime: { id: "worker" } } },
+        }));
+        const event = (problems?: unknown) => JSON.stringify({
+          run_id: "trial", item: { record: { body: {
+            event: "scope.released", instance: "worker", provider: "daytona", outcome: kind, retained: true, problems,
+          } } },
+        });
+        const inspect = (...records: string[]) => {
+          writeFileSync(join(directory, "events.jsonl"), records.join("\n"));
+          return validateDump(directory, "trial", id);
+        };
+        const clean = event();
+        const timeout = event(["stop timeout"]);
+        for (const records of [[timeout], [clean, clean], [timeout, clean], [event(null)], [event("unknown")],
+          [JSON.stringify({ run_id: "trial", item: {} })]]) {
+          expect(() => inspect(...records)).toThrow();
+        }
+        for (const record of [clean, event([])]) {
+          expect(inspect(record)).toEqual({ runId: "trial", sandboxId: "worker", status: kind });
+        }
+      }
+    }
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
 test("AC-2: reserve scratch beyond both installation peaks without counting a deleted archive", () => {
   const scratch = 1024 * 1024;
   expect(installationKiB(1025, 1)).toBe(4 + scratch);

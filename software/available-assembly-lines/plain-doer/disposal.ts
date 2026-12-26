@@ -22,6 +22,10 @@ export function validateDump(directory: string, id: string, environment: string)
       (status === "succeeded" && (!box || release.outcome !== "succeeded"))) {
     throw new Error("Expected a matching Daytona release event");
   }
+  const problems = release.problems;
+  if (problems !== undefined && (!Array.isArray(problems) || problems.length !== 0)) {
+    throw new Error("Unresolved Daytona release problems; reconcile the archived run before removal");
+  }
   return { runId: id, sandboxId: sandboxId ?? null, status };
 }
 
