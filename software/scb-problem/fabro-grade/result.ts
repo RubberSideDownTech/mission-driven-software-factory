@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { lstatSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { messageLimit } from "./tree.ts";
+import { messageLimit, pack, unpack } from "./tree.ts";
 
 const partBytes = 8 * 1024 * 1024;
 const manifest = "scb-result.json";
@@ -20,6 +20,22 @@ export function writeResult(directory: string, data: Buffer) {
   }
   const summary = { bytes: data.length, sha256: digest(data) };
   writeFileSync(join(directory, manifest), JSON.stringify(summary), options);
+}
+
+export function writeGrade(directory: string, grade: string, outcome: "complete" | "incomplete") {
+  const files = pack(grade);
+  const payload = outcome === "complete" ? files : { outcome, files };
+  writeResult(directory, Buffer.from(JSON.stringify(payload)));
+}
+
+export function restoreGrade(data: Buffer, output: string) {
+  const payload = JSON.parse(data.toString("utf8"));
+  if (payload?.outcome === "incomplete") {
+    const diagnostics = join(output, "incomplete");
+    unpack(payload.files, diagnostics);
+    throw new Error("SCB evaluation or scoring failed. Diagnostic evidence: " + diagnostics);
+  }
+  unpack(payload, output, ["fabro-grade.jsonl", "fabro-release.json"]);
 }
 
 export function collectResult(directory: string, fetch: (artifact: string) => void) {

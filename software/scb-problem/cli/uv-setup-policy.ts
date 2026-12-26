@@ -1,4 +1,4 @@
-import { lstatSync } from "node:fs";
+import { lstatSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
 export function guardReceipt(status: number): Buffer {
@@ -52,4 +52,29 @@ export function isMissingOptionalRequirements(
     && isMissingRequirementsDiagnostic(stderr.toString("utf8"))
     && requirementsAbsent(snapshot)
     && requirementsAbsent(project);
+}
+
+export function isProjectInit(args: readonly string[]): boolean {
+  return args.length === 1 && args[0] === "init";
+}
+
+export function isExistingProject(
+  args: readonly string[],
+  receipt: ReturnType<typeof readGuardReceipt>,
+  stderr: Buffer,
+  snapshot: string,
+  project: string,
+): boolean {
+  if (receipt?.status !== 2 || receipt.stdout.length !== 0 || !isProjectInit(args)) return false;
+  const diagnostic = `error: Project is already initialized in \`${project}\` (\`pyproject.toml\` file exists)\n`;
+  if (!stderr.equals(Buffer.from(diagnostic))) return false;
+  const original = join(snapshot, "pyproject.toml");
+  const copy = join(project, "pyproject.toml");
+  try {
+    return lstatSync(snapshot).isDirectory() && lstatSync(project).isDirectory()
+      && lstatSync(original).isFile() && lstatSync(copy).isFile()
+      && readFileSync(original).equals(readFileSync(copy));
+  } catch {
+    return false;
+  }
 }

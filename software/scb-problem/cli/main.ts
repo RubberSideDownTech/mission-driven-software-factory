@@ -167,8 +167,11 @@ grading needs the actual pinned checkout, not just its Git objects.
 Provide Git, uvx and the offline Python runtime on PATH. Set UV_CACHE_DIR
 to the preloaded cache if needed. Set SCB_REAL_UV and SCB_WRITE_GUARD to
 the absolute executable paths provided by the offline grader. The write
-guard restricts uv filesystem writes to private scratch; it is not a
-general sandbox. TMPDIR must be writable and outside --source and --output.
+guard allows writes in private scratch and, for submission runs, existing
+numbered pytest directories identified by the evaluator's arguments or
+working directory. It does not grant their parent or all of /tmp. It is
+not a general sandbox. Use the guard from the same revision as this CLI.
+TMPDIR must be writable and outside --source and --output.
 Provide scb-check 0.1.3 in SCB_CHECK_VENV (default: SCB_ROOT/.venv).
 The command does not fetch tools or dependencies.
 
@@ -181,7 +184,10 @@ Provide sg and ast-grep in the scorer environment bin directory. Scorer
 diagnostics in quality.stderr.log or incomplete metrics stop the grade.
 Logs and
 uv-guard.jsonl record execution. An operational failure may leave partial
-evidence; those files do not imply a completed grade.
+evidence; those files do not imply a completed grade. A guard rejection
+keeps available native reports under diagnostics/ instead of publishing a
+verdict. Fabro returns failed grading evidence under incomplete/ when it
+can collect the package and confirm worker removal.
 
 Example:
   scb evaluate --problem eve_jump_planner --checkpoint 1 --source ./cp1/source --output ./grade1

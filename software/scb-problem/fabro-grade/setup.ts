@@ -27,7 +27,7 @@ export function stage(work: string, request: Extract<WorkRequest, { command: "ev
   writeFileSync(join(work, "request.json"), data, { flag: "wx", mode: 0o600 });
   const repo = resolve(import.meta.dir, "../../..");
   execFileSync("git", ["-C", repo, "archive", "--output", join(work, "cli.tar"), "HEAD",
-    "software/scb-problem/scb", "software/scb-problem/cli", "software/scb-analysis",
+    ".devcontainer/offline/guard.c", "software/scb-problem/scb", "software/scb-problem/cli", "software/scb-analysis",
     "software/scb-problem/fabro-grade/result.ts", "software/scb-problem/fabro-grade/worker.ts", "software/scb-problem/fabro-grade/tree.ts",
     ":(exclude)software/scb-problem/cli/acceptance", ":(exclude)software/scb-analysis/tests",
     ":(exclude)**/*.spec.ts",

@@ -28,12 +28,10 @@ rm "$inbox/package.tar"
 printf '%s  %s\n' "$runtime" "$inbox/grade.tar.xz" | sha256sum -c -
 tar -xJpf "$inbox/grade.tar.xz" -C /opt --no-same-owner
 chmod 644 /opt/scb-lab/scb/.git/index /opt/scb-lab/problems/.git/index
-if ! test -x /opt/scb-lab/guard; then
-  gcc -Wall -Werror -O2 /opt/scb-lab/guard.c -o /opt/scb-lab/guard
-  chmod 755 /opt/scb-lab/guard
-fi
 mkdir -m 755 /opt/scb-job
 tar -xf "$inbox/cli.tar" -C /opt/scb-job --no-same-owner
+gcc -Wall -Werror -O2 /opt/scb-job/.devcontainer/offline/guard.c -o /opt/scb-job/guard
+chmod 755 /opt/scb-job/guard
 chmod -R a+rX /opt/scb-job
 ln -s /opt/scb-lab/node_modules /opt/scb-job/software/scb-problem/node_modules
 install -o 65534 -m 400 "$inbox/request.json" /opt/scb-job/request.json

@@ -1,8 +1,9 @@
 import { expect, test } from "bun:test";
-import { copyFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { collectResult, resultArtifacts, writeResult } from "./result.ts";
+import { retainEvaluation } from "../cli/evaluate.ts";
+import { collectResult, restoreGrade, resultArtifacts, writeGrade, writeResult } from "./result.ts";
 import { messageLimit } from "./tree.ts";
 
 const MiB = 1024 * 1024;
@@ -59,3 +60,50 @@ test("AC-3: reject out-of-bounds packages and do not fetch worker-selected names
     }
   });
 });
+
+for (const rejected of [true, false]) {
+  test(`AC-3/4: ${rejected ? "retain rejected native output only as diagnostics" : "restore a verified grade"} after removal`, () => {
+    fixture(worker => fixture(controller => {
+      const grade = join(worker, "grade");
+      const native = join(worker, "native");
+      const audit = join(worker, "audit");
+      mkdirSync(grade);
+      mkdirSync(join(native, "evaluation"), { recursive: true });
+      writeFileSync(join(native, "evaluation.json"), "native verdict");
+      writeFileSync(join(native, "evaluation/report.json"), "test report");
+      writeFileSync(audit, "launch records\n");
+      const retain = () => retainEvaluation(native, grade, {
+        audit,
+        verify() {
+          writeFileSync(audit, `environment ${rejected ? "rejected" : "verified"}\n`, { flag: "a" });
+          if (rejected) throw new Error("missing dependency");
+        },
+      });
+      if (rejected) expect(retain).toThrow("missing dependency");
+      else retain();
+      writeGrade(worker, grade, rejected ? "incomplete" : "complete");
+      const data = collectResult(controller, name => copyFileSync(join(worker, name), join(controller, name)));
+      rmSync(worker, { recursive: true });
+      const output = join(controller, "output");
+      mkdirSync(output);
+      writeFileSync(join(output, "fabro-release.json"), "receipt");
+      const restore = () => restoreGrade(data, output);
+      if (rejected) {
+        expect(restore).toThrow("Diagnostic evidence");
+        for (const name of ["evaluation.json", "report.json", "quality.json"]) {
+          expect(existsSync(join(output, name))).toBe(false);
+          expect(existsSync(join(output, "incomplete", name))).toBe(false);
+        }
+      } else restore();
+      const evidence = rejected ? join(output, "incomplete") : output;
+      const reports = rejected ? join(evidence, "diagnostics") : output;
+      if (rejected) expect(readFileSync(join(reports, "rejection.txt"), "utf8")).toBe("missing dependency\n");
+      expect(readFileSync(join(output, "fabro-release.json"), "utf8")).toBe("receipt");
+      expect(readFileSync(join(reports, "evaluation.json"), "utf8")).toBe("native verdict");
+      expect(readFileSync(join(reports, "report.json"), "utf8")).toBe("test report");
+      expect(readFileSync(join(evidence, "uv-guard.jsonl"), "utf8")).toBe(
+        `launch records\nenvironment ${rejected ? "rejected" : "verified"}\n`,
+      );
+    }));
+  });
+}

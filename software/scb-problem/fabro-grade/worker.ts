@@ -2,8 +2,8 @@ import { spawnSync } from "node:child_process";
 import { cpSync, existsSync, mkdtempSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { parseWorkRequest } from "../cli/request.ts";
-import { writeResult } from "./result.ts";
-import { pack, unpack } from "./tree.ts";
+import { writeGrade } from "./result.ts";
+import { unpack } from "./tree.ts";
 
 if (process.getuid?.() !== 65534) throw new Error("Expected the unprivileged grader account");
 const { problem, checkpoint, source } = JSON.parse(readFileSync("/opt/scb-job/request.json", "utf8"));
@@ -19,15 +19,17 @@ const evaluation = spawnSync("/opt/scb-job/software/scb-problem/scb", ["evaluate
     PATH: "/opt/scb-lab/bin:/opt/scb-lab/python/bin:/usr/local/bin:/usr/bin:/bin",
     HOME: root, TMPDIR: root, SCB_ROOT: "/opt/scb-lab/scb", SCB_CHECK_VENV: "/opt/scb-lab/check",
     SCBENCH_PROBLEMS_PATH: "/opt/scb-lab/problems", SCB_REAL_UV: "/opt/scb-lab/bin/uv",
-    SCB_WRITE_GUARD: "/opt/scb-lab/guard", UV_CACHE_DIR: join(root, "cache"), SCB_OFFLINE_GRADER: "1",
+    SCB_WRITE_GUARD: "/opt/scb-job/guard", UV_CACHE_DIR: join(root, "cache"), SCB_OFFLINE_GRADER: "1",
   },
 });
+const grade = join(root, "grade");
 if (evaluation.error || evaluation.status !== 0) {
   for (const log of ["evaluation.stdout.log", "evaluation.stderr.log", "quality.stderr.log"]) {
     const path = join(root, "grade", log);
     if (existsSync(path)) console.error(log + ": " + readFileSync(path, "utf8").slice(-4096));
   }
-  throw new Error("SCB evaluation or scoring failed");
+  if (!existsSync(grade)) throw new Error("SCB evaluation or scoring failed before producing evidence");
+  writeGrade(".", grade, "incomplete");
+} else {
+  writeGrade(".", grade, "complete");
 }
-const report = JSON.stringify(pack(join(root, "grade")));
-writeResult(".", Buffer.from(report));

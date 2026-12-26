@@ -78,3 +78,44 @@ Feature: Grade supplied files without a doer (laboratory AC-2)
     When I request standalone grading with "--problem eve_jump_planner --checkpoint 1 --source ./cp1/source --output ./grade1"
     Then standalone grading reports a missing offline environment without producing a grade
     And no doer was launched
+
+  @pinned-grader
+  Scenario: The benchmark grades an already initialized project despite the setup warning
+    Given independently authored files that produce no valid route without a requirements file in an offline grader
+    And the submission is already a Python project
+    When I request standalone grading with "--problem eve_jump_planner --checkpoint 1 --source ./cp1/source --output ./grade1"
+    Then "./grade1" contains completed grading and scoring for checkpoint 1 with 11 collected tests
+    And its verdict reports zero passing tests
+    And the grading setup and submission runs pass the offline write guard checks
+    And the native setup warning and guarded exit for the absent requirements file are retained
+    And the benchmark's project initialization warning is retained
+    And each output identifies the selected target and retains the supplied files unchanged
+    And no doer was launched
+
+  @pinned-grader
+  Scenario: An existing project cannot excuse a dependency missing from the offline environment
+    Given independently authored files that produce no valid route in an offline grader
+    And the submission is already a Python project
+    And the requirements file requests a dependency unavailable offline
+    When I request standalone grading with "--problem eve_jump_planner --checkpoint 1 --source ./cp1/source --output ./grade1"
+    Then the offline dependency failure prevents collection of a grade
+    And the guard rejection and any native reports are retained for diagnosis
+    And no doer was launched
+
+  @pinned-grader
+  Scenario: A dependency missing at program launch is not a failing solution
+    Given independently authored files that produce no valid route without a requirements file in an offline grader
+    And the submission declares an unavailable dependency only in its Python project
+    When I request standalone grading with "--problem eve_jump_planner --checkpoint 1 --source ./cp1/source --output ./grade1"
+    Then the unconfirmed project environment prevents collection of a grade
+    And the guard rejection and any native reports are retained for diagnosis
+    And the native evaluation and test report are available only for diagnosis
+    And no doer was launched
+
+  @pinned-grader
+  Scenario: An explicit project selection uses the guarded copy with the submission's dependencies
+    Given an offline Python project that exits with code 7 only after using its declared dependency
+    When I request standalone grading with "--problem cfgpipe --checkpoint 1 --source ./cp1/source --output ./grade1"
+    Then the benchmark grades the program failures with the explicitly selected environments confirmed
+    And each output identifies the selected target and retains the supplied files unchanged
+    And no doer was launched

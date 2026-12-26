@@ -134,6 +134,27 @@ function preserveReport(from: string, to: string): void {
   if (exists(from) && lstatSync(from).isFile()) copyFileSync(from, to, constants.COPYFILE_EXCL);
 }
 
+export function retainEvaluation(nativeOutput: string, output: string, guard: { audit: string; verify(): void }) {
+  let destination = output;
+  try {
+    guard.verify();
+  } catch (error) {
+    destination = join(output, "diagnostics");
+    mkdirSync(destination, { mode: 0o700 });
+    writeFileSync(join(destination, "rejection.txt"), message(error) + "\n", { flag: "wx" });
+    throw error;
+  } finally {
+    preserveReport(guard.audit, join(output, "uv-guard.jsonl"));
+    if (exists(nativeOutput) && lstatSync(nativeOutput).isDirectory()) {
+      const reports = join(nativeOutput, "evaluation");
+      if (exists(reports) && lstatSync(reports).isDirectory()) {
+        preserveReport(join(reports, "report.json"), join(destination, "report.json"));
+      }
+      preserveReport(join(nativeOutput, "evaluation.json"), join(destination, "evaluation.json"));
+    }
+  }
+}
+
 export function validateVerdict(path: string, request: Request): void {
   const verdict = object(JSON.parse(readFileSync(path, "utf8")));
   if (verdict?.schema_version !== 1 ||
@@ -219,16 +240,7 @@ function grade(request: Request, source: string, output: string, work: string, c
     "-c", String(request.checkpoint), "-e", "configs/environments/local-py.yaml",
   ], { cwd: scb, env: { ...env, PATH: guardedUv.path, BUN_RUNTIME_TRANSPILER_CACHE_PATH: "0" } },
   join(output, "evaluation.stdout.log"), join(output, "evaluation.stderr.log"));
-  preserveReport(guardedUv.audit, join(output, "uv-guard.jsonl"));
-  guardedUv.verify();
-  const verdict = join(nativeOutput, "evaluation.json");
-  const nativeReports = join(nativeOutput, "evaluation");
-  if (exists(nativeOutput) && lstatSync(nativeOutput).isDirectory()) {
-    if (exists(nativeReports) && lstatSync(nativeReports).isDirectory()) {
-      preserveReport(join(nativeReports, "report.json"), join(output, "report.json"));
-    }
-    preserveReport(verdict, join(output, "evaluation.json"));
-  }
+  retainEvaluation(nativeOutput, output, guardedUv);
   if (evaluation.error) throw evaluation.error;
   if (evaluation.status !== 0) throw new Error(`SCB evaluator stopped (${evaluation.signal ?? evaluation.status})`);
   validateVerdict(join(output, "evaluation.json"), request);

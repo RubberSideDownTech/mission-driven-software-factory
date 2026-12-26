@@ -9,8 +9,7 @@ import { disposeRun } from "../../available-assembly-lines/plain-doer/disposal.t
 import { uploadGrade } from "./upload.ts";
 import { parseWorkRequest, type WorkRequest } from "../cli/request.ts";
 import { stage } from "./setup.ts";
-import { collectResult, resultArtifacts } from "./result.ts";
-import { unpack } from "./tree.ts";
+import { collectResult, restoreGrade, resultArtifacts } from "./result.ts";
 
 function empty(value: unknown) {
   return typeof value === "object" && value !== null && !Array.isArray(value) && !Object.keys(value).length;
@@ -116,8 +115,7 @@ async function run(work: string, request: Extract<WorkRequest, { command: "evalu
     }
   }
   if (!confirmed) throw new Error(`Fabro grade failed. Inspect the private archive for ${runId}`);
-  unpack(JSON.parse(report.toString("utf8")), request.output,
-    ["fabro-grade.jsonl", "fabro-release.json"]);
+  restoreGrade(report, request.output);
 }
 
 if (import.meta.main) {
