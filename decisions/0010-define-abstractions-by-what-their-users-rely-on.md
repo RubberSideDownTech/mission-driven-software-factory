@@ -17,6 +17,8 @@ Use two questions to decide what belongs in the shared contract:
 
 Workflow steps alone don’t tell us where to draw a boundary. [David Parnas](../domain/references.md#design--problem-framing) suggests looking for design decisions that could change independently, even when they span several steps. Recording an attempt and retrieving it are different steps, but both depend on where it is stored. If callers use an attempt identifier instead of constructing file paths, the storage layout can change without changing either caller.
 
+**Design for change, including replacement. Don't build for speculation.** Accommodating a change may mean modifying an implementation or replacing it entirely. Do not introduce additional abstractions solely to accommodate [hypothetical future requirements](0003-try-the-simplest-thing-that-could-work.md).
+
 Following [Liskov and Wing](../domain/references.md#design--problem-framing), **a replacement must demand no more from callers and guarantee no less than the shared contract specifies.** If callers can look up an attempt by identifier alone under that contract, a replacement cannot also require a file path. If the contract distinguishes a timeout from a missing result, a replacement cannot report both as “unknown.”
 
 The same questions apply to a concept or a summary as well as an interface. A count of “people served” might omit how appointments were scheduled. It must distinguish individuals from visits if someone uses it to estimate how many people a program reached.
@@ -25,4 +27,4 @@ The same questions apply to a concept or a summary as well as an interface. A co
 
 Users can depend on fewer details, so changing an implementation should require fewer unrelated changes. Each implementation must translate its own behavior faithfully, and people maintaining the abstraction must understand how others use it.
 
-A narrow contract can hide a useful capability. When someone needs it, decide whether to extend the shared promise or offer a separate capability. Following [DR-0003](0003-try-the-simplest-thing-that-could-work.md), do not build a general interface solely for hypothetical alternatives.
+A narrow contract can hide a useful capability. When someone needs it, decide whether to extend the shared promise or offer a separate capability.
