@@ -51,5 +51,8 @@ chown 65534:65534 "$result"
   '
 )
 test -f "$result/scb-result.json"
-test ! -L "$result/scb-result.json"
-mv "$result/scb-result.json" .
+for artifact in "$result"/scb-result.*; do
+  test -f "$artifact"
+  test ! -L "$artifact"
+  mv "$artifact" .
+done

@@ -1,7 +1,8 @@
 import { execFileSync } from "node:child_process";
-import { copyFileSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { readFileSync, statSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { Transfer } from "../../available-assembly-lines/plain-doer/transfer.ts";
+import { resultArtifacts } from "./result.ts";
 import { messageLimit, pack } from "./tree.ts";
 import type { WorkRequest } from "../cli/request.ts";
 
@@ -27,7 +28,7 @@ export function stage(work: string, request: Extract<WorkRequest, { command: "ev
   const repo = resolve(import.meta.dir, "../../..");
   execFileSync("git", ["-C", repo, "archive", "--output", join(work, "cli.tar"), "HEAD",
     "software/scb-problem/scb", "software/scb-problem/cli", "software/scb-analysis",
-    "software/scb-problem/fabro-grade/worker.ts", "software/scb-problem/fabro-grade/tree.ts",
+    "software/scb-problem/fabro-grade/result.ts", "software/scb-problem/fabro-grade/worker.ts", "software/scb-problem/fabro-grade/tree.ts",
     ":(exclude)software/scb-problem/cli/acceptance", ":(exclude)software/scb-analysis/tests",
     ":(exclude)**/*.spec.ts",
   ], { env, timeout: 15000, stdio: "ignore" });
@@ -46,7 +47,8 @@ export function stage(work: string, request: Extract<WorkRequest, { command: "ev
   start -> grade -> exit
 }
 `;
-  copyFileSync(join(import.meta.dir, "workflow.toml"), join(work, "workflow.toml"));
+  const workflow = readFileSync(join(import.meta.dir, "workflow.toml"), "utf8");
+  writeFileSync(join(work, "workflow.toml"), workflow + "\n[run.artifacts]\ninclude = " + JSON.stringify(resultArtifacts) + "\n", { flag: "wx" });
   writeFileSync(join(work, "task.fabro"), graph, { flag: "wx" });
   return transfer;
 }

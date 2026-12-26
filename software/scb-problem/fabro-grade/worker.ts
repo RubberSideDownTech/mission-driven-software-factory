@@ -1,8 +1,9 @@
 import { spawnSync } from "node:child_process";
-import { cpSync, existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdtempSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { parseWorkRequest } from "../cli/request.ts";
-import { messageLimit, pack, unpack } from "./tree.ts";
+import { writeResult } from "./result.ts";
+import { pack, unpack } from "./tree.ts";
 
 if (process.getuid?.() !== 65534) throw new Error("Expected the unprivileged grader account");
 const { problem, checkpoint, source } = JSON.parse(readFileSync("/opt/scb-job/request.json", "utf8"));
@@ -29,5 +30,4 @@ if (evaluation.error || evaluation.status !== 0) {
   throw new Error("SCB evaluation or scoring failed");
 }
 const report = JSON.stringify(pack(join(root, "grade")));
-if (Buffer.byteLength(report) > messageLimit) throw new Error("Grade package exceeds transfer limit");
-writeFileSync("scb-result.json", report, { flag: "wx", mode: 0o600 });
+writeResult(".", Buffer.from(report));

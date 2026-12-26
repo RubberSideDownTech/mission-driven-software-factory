@@ -3,6 +3,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { validateDump, verifyRemoval } from "../../available-assembly-lines/plain-doer/disposal.ts";
+import { resultArtifacts } from "./result.ts";
 import { verifySubmission } from "./grade.ts";
 import { checkRuntime } from "./setup.ts";
 
@@ -11,7 +12,7 @@ const environment = {
   network: { mode: "block", allow: [] }, env: {}, lifecycle: { preserve: false, stop_on_terminal: true },
 };
 const config = {
-  environment, agent: { fabro_tools: false, mcps: {} }, hooks: [], clone: { enabled: false },
+  environment, artifacts: { include: resultArtifacts }, agent: { fabro_tools: false, mcps: {} }, hooks: [], clone: { enabled: false },
   model: { name: null, provider: null, fallbacks: {} },
 };
 const spec = {
@@ -30,6 +31,7 @@ test("AC-2: only start a pinned script-only submission in a blocked Daytona envi
   ]) {
     expect(() => verify({ settings: { run: { ...config, environment: { ...environment, ...altered } } } })).toThrow();
   }
+  expect(() => verify({ settings: { run: { ...config, artifacts: { include: ["scb-result.json"] } } } })).toThrow();
   expect(() => verify({ graph_source: "different" })).toThrow();
   expect(() => verify({ settings: { run: { ...config, model: { name: "agent" } } } })).toThrow();
 });

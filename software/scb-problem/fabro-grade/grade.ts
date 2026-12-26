@@ -9,6 +9,7 @@ import { disposeRun } from "../../available-assembly-lines/plain-doer/disposal.t
 import { uploadGrade } from "./upload.ts";
 import { parseWorkRequest, type WorkRequest } from "../cli/request.ts";
 import { stage } from "./setup.ts";
+import { collectResult, resultArtifacts } from "./result.ts";
 import { unpack } from "./tree.ts";
 
 function empty(value: unknown) {
@@ -25,6 +26,7 @@ export function verifySubmission(text: string, runId: string, workflow: string, 
       run.status?.kind !== "submitted" || spec?.run_id !== runId || spec.workflow_version_id !== workflow ||
       spec.target?.kind !== "none" || spec.graph_source !== graph || config?.clone?.enabled !== false ||
       config.model?.provider !== null || config.model.name !== null || !empty(config.model.fallbacks) ||
+      JSON.stringify(config.artifacts?.include) !== JSON.stringify(resultArtifacts) ||
       config.agent?.fabro_tools !== false || !empty(config.agent.mcps) ||
       !Array.isArray(config.hooks) || config.hooks.length ||
       env?.id !== "scb-grader" || env.provider !== "daytona" || env.image?.docker !== null ||
@@ -65,6 +67,7 @@ async function run(work: string, request: Extract<WorkRequest, { command: "evalu
   record("submitted");
   verifySubmission(call(["inspect", "--json", runId]), runId, workflowVersionId,
     readFileSync(join(work, "task.fabro"), "utf8"));
+  let report: Buffer;
   let waited = false;
   let confirmed = false;
   try {
@@ -93,7 +96,12 @@ async function run(work: string, request: Extract<WorkRequest, { command: "evalu
     record("uploaded");
     call(["wait", runId, "--timeout", String(Math.max(1, Math.floor(remaining() / 1000)))], Math.max(1, remaining()));
     waited = true;
-    call(["artifact", "cp", runId + ":scb-result.json", ".", "--stage", "grade@1", "--retry", "1"], 30000);
+    const deadline = performance.now() + Math.min(remaining(), 30000);
+    report = collectResult(work, name => {
+      const time = Math.floor(deadline - performance.now());
+      if (time <= 0) throw new Error("Grade collection deadline reached");
+      call(["artifact", "cp", runId + ":" + name, ".", "--stage", "grade@1", "--retry", "1"], time);
+    });
     record("collected");
   } finally {
     if (!waited && remaining() > 1000) {
@@ -108,7 +116,7 @@ async function run(work: string, request: Extract<WorkRequest, { command: "evalu
     }
   }
   if (!confirmed) throw new Error(`Fabro grade failed. Inspect the private archive for ${runId}`);
-  unpack(JSON.parse(readFileSync(join(work, "scb-result.json"), "utf8")), request.output,
+  unpack(JSON.parse(report.toString("utf8")), request.output,
     ["fabro-grade.jsonl", "fabro-release.json"]);
 }
 
