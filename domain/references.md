@@ -62,6 +62,8 @@ This document credits the people, traditions, and open-source projects that shap
 
 ## Story Writing & Task Packets
 
+* **John De Goes, [Foundations of Quality Software](https://degoes.net/foundations-of-quality-software-2026/):** Our [planning example](../notebook/entries/2026-12-26-evaluating-factory-promises.md) borrows the practice of matching checks to particular mistakes. We use contrasting cases to elicit properties and deliberate faults to question the checks. The workshop’s results do not establish how well our factory detects defects.
+
 * **Matt Wynne, [BDD Discovery](https://github.com/mattwynne/skills/blob/4287afcdde89ca0e5ddb7b7b600127792c27962d/skills/bdd-discovery/SKILL.md):** Our [discovery skill](../.pi/skills/grill-with-docs/SKILL.md#refine-domain-knowledge) borrows Example Mapping’s separation of rules, concrete examples and unresolved questions. We use that distinction in conversation without requiring a permanent map. Deciding which meanings to share across stories is our adaptation.
 
 * **Matt Pocock’s [to-spec](https://github.com/mattpocock/skills/blob/b2fb44151ea2afdfc7a15b5928eff495285e2dc4/skills/engineering/to-spec/SKILL.md):** Our [story drafting skill](../.pi/skills/to-story/SKILL.md) borrows the practice of synthesizing a discussion rather than interviewing the expert again. Instead of publishing a spec to an issue tracker, it drafts one local story against the factory’s [story spec](../stories/story_spec.md).
