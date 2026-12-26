@@ -36,19 +36,35 @@ function checksum(file: FileReference) {
   }
 }
 
-export function checkSubmission(archive: FileReference, digest: FileReference) {
+type Hashes = { expectedSha256: string; actualSha256: string };
+type MissingHash =
+  | { expectedSha256: null; actualSha256: string | null }
+  | { expectedSha256: string; actualSha256: null };
+
+type SubmissionCheck =
+  | ({ state: "matched"; reason: null } & Hashes)
+  | ({ state: "mismatch"; reason: string } & Hashes)
+  | ({ state: "unavailable"; reason: string } & MissingHash);
+
+export function checkSubmission(archive: FileReference, digest: FileReference): SubmissionCheck {
   const recorded = checksum(digest);
-  const expectedSha256 = recorded === "malformed" ? null : recorded;
   const actualSha256 = archiveDigest(archive);
-  const observations = { expectedSha256, actualSha256 };
-  const gaps = [];
-  if (actualSha256 === null) gaps.push("archive");
-  if (expectedSha256 === null) gaps.push(recorded === "malformed" ? "malformed checksum" : "checksum");
-  if (gaps.length) {
-    return { ...observations, state: "unavailable", reason: "Cannot verify submission: " + gaps.join(" and ") };
+  if (recorded === null || recorded === "malformed") {
+    const missing = actualSha256 === null ? "archive and " : "";
+    const problem = recorded === null ? "checksum" : "malformed checksum";
+    return {
+      state: "unavailable", expectedSha256: null, actualSha256,
+      reason: "Cannot verify submission: " + missing + problem,
+    };
   }
-  if (expectedSha256 !== actualSha256) {
-    return { ...observations, state: "mismatch", reason: "Submission SHA-256 mismatch" };
+  if (actualSha256 === null) {
+    return {
+      state: "unavailable", expectedSha256: recorded, actualSha256,
+      reason: "Cannot verify submission: archive",
+    };
   }
-  return { ...observations, state: "matched", reason: null };
+  const hashes = { expectedSha256: recorded, actualSha256 };
+  return recorded === actualSha256
+    ? { ...hashes, state: "matched", reason: null }
+    : { ...hashes, state: "mismatch", reason: "Submission SHA-256 mismatch" };
 }

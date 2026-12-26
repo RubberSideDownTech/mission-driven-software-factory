@@ -1,4 +1,4 @@
-@offline @scb_analysis_ac3
+@offline @scb_analysis_ac2 @scb_analysis_ac3
 Feature: Check the exact indexed submission archive after relocation
   AC-2, AC-3 and AC-8 of stories/read-one-scb-trial-for-comparison-a317e417-5226-47ae-bd6e-f257804c82ac.md
   Archive checks compare bytes, not source continuity between checkpoints.
@@ -18,6 +18,8 @@ Feature: Check the exact indexed submission archive after relocation
       | an uppercase checksum        | unavailable | malformed checksum    |
       | no final newline             | unavailable | malformed checksum    |
       | one changed archive byte     | mismatch    | SHA-256 mismatch      |
+      | a changed linked archive elsewhere and intact conventional files | mismatch | SHA-256 mismatch |
+      | a changed linked checksum elsewhere and intact conventional files | mismatch | SHA-256 mismatch |
       | another valid digest         | mismatch    | SHA-256 mismatch      |
       | a checksum for another name  | unavailable | malformed checksum    |
       | a missing checksum file      | unavailable | checksum              |

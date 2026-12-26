@@ -12,6 +12,12 @@ function report(world) {
 Given("the second checkpoint has {string} and an unindexed intact copy", function (condition) {
   const index = this.archiveIndex;
   const row = index.results[1];
+  if (condition.includes("elsewhere")) {
+    copyFileSync(join(this.trial, row.submission), join(this.trial, "indexed.tar"));
+    copyFileSync(join(this.trial, row.digest), join(this.trial, "recorded.sha256"));
+    row.submission = "indexed.tar";
+    row.digest = "recorded.sha256";
+  }
   const file = join(this.trial, row.submission);
   const checksum = join(this.trial, row.digest);
   copyFileSync(file, join(this.trial, "inspection-copy/submission.tar"));
@@ -37,11 +43,13 @@ Given("the second checkpoint has {string} and an unindexed intact copy", functio
       writeFileSync(checksum, this.expected + "  submission.tar");
       this.expected = null;
       break;
+    case "a changed linked archive elsewhere and intact conventional files":
     case "one changed archive byte":
       bytes[bytes.length - 1] ^= 1;
       writeFileSync(file, bytes);
       this.observed = hash();
       break;
+    case "a changed linked checksum elsewhere and intact conventional files":
     case "another valid digest":
       this.expected = "a".repeat(64);
       writeFileSync(checksum, this.expected + "  submission.tar\n");
@@ -75,6 +83,8 @@ Given("the second checkpoint has {string} and an unindexed intact copy", functio
 
 Then("the analyst sees {string} for the second submission because of {string}", function (state, reason) {
   const { checkpoints } = report(this);
+  assert.equal(checkpoints[1].submission, this.archiveIndex.results[1].submission ?? null);
+  assert.equal(checkpoints[1].digest, this.archiveIndex.results[1].digest ?? null);
   const check = checkpoints[1].submissionCheck;
   assert.equal(check.state, state);
   assert.equal(check.expectedSha256, this.expected);
