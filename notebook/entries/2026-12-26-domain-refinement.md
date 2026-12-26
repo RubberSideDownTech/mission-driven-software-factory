@@ -6,7 +6,7 @@ We want to track one discovery from a story to a decision about shared meaning. 
 
 ## What prompted the question
 
-At revision `9636915`, three Proposed stories refer to work that survives an operation:
+Three Proposed stories refer to work that survives an operation. The story texts at the original revision `9636915` are identical at the rebased revision `2653437`:
 
 | Source | What the story says |
 |---|---|
