@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { mkdirSync, mkdtempSync, readdirSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, renameSync } from "node:fs";
 import { basename, isAbsolute, join } from "node:path";
 import { directoryLocation, InvalidDirectoryPath, isWithin } from "../../scb-analysis/paths.ts";
 import { assemblyLineDirectory, readAssemblyLine } from "./preflight.ts";
@@ -15,6 +15,7 @@ import {
 import { evaluate, evaluatorRevision, requireOfflineGrader } from "./evaluate.ts";
 import { archiveSubmission, gradeIsolated, recordFabroRelease, retainAttempt } from "./isolated-grade.ts";
 import { sourceDigest } from "./source-tree.ts";
+import { beginStage, deviation, endStage, resolveTimeSettings, stageWindow, type Stage, type Timing } from "./experiment-time.ts";
 
 type RunRequest = Extract<WorkRequest, { command: "run" }>;
 type Reply = { code: 0 | 1 | 2; text: string };
@@ -25,7 +26,8 @@ type CheckpointRecord = {
   controllerFailure: string | null;
   launcherDeadline: LauncherDeadline | null;
   secondaryFailure: { stage: string; reason: string } | null;
-  evaluation: "not_started" | "failed" | "valid";
+  evaluation: "not_started" | "failed" | "valid" | null;
+  timing?: Record<Stage, Timing | null>;
   purpose: "normal" | "diagnostic" | null;
   submission: string | null;
   digest: string | null;
@@ -93,6 +95,8 @@ function selectGrader(mode: RunMode) {
 export async function runOffline(request: RunRequest, mode: RunMode): Promise<Reply> {
   try {
     const start = performance.now();
+    const elapsed = () => Math.ceil(performance.now() - start);
+    const settings = mode === "isolated" ? resolveTimeSettings(process.env) : null;
     const line = readAssemblyLine(request.line);
     if (line.status === "invalid-input") return { code: 2, text: `scb run: ${line.reason}` };
     const plan = readRunPlan(process.env.SCBENCH_PROBLEMS_PATH, request.problem);
@@ -101,7 +105,9 @@ export async function runOffline(request: RunRequest, mode: RunMode): Promise<Re
     const grading = selectGrader(mode);
     const assetPaths = plan.assets.map(({ path }) => path);
     const launcher = trustedExecutable(join(assemblyLineDirectory, line.launcher), assemblyLineDirectory);
-    const timeoutMs = launcherDeadlineMs(mode);
+    const timeoutMs = settings
+      ? (settings.limits.implementation.seconds + settings.limits.implementationOverhead.seconds) * 1000
+      : launcherDeadlineMs(mode);
 
     mkdirSync(output, { recursive: true, mode: 0o700 });
     const attempts = join(output, "attempts");
@@ -112,6 +118,7 @@ export async function runOffline(request: RunRequest, mode: RunMode): Promise<Re
       controllerFailure: null, launcherDeadline: null, secondaryFailure: null,
       purpose: null, verdict: null, evidence: null, submissionManifest: null, gradedSource: null,
       submission: null, digest: null,
+      ...(settings ? { timing: { implementation: null, grading: null } } : {}),
     }));
     const index = {
       version: 1,
@@ -119,7 +126,8 @@ export async function runOffline(request: RunRequest, mode: RunMode): Promise<Re
       runId: randomUUID(),
       revision: catalogRevision,
       factoryRevision: grading.kind === "isolated" ? process.env.SCB_FACTORY_REVISION ?? null : null,
-      elapsedMs: 0,
+      elapsedMs: null as number | null,
+      ...(settings ? { settings, deviationMs: null as number | null } : {}),
       evaluatorRevision: grading.kind === "fixture" ? null : evaluatorRevision,
       problem: request.problem,
       assemblyLine: request.line,
@@ -132,9 +140,13 @@ export async function runOffline(request: RunRequest, mode: RunMode): Promise<Re
       results,
     };
     writeJson(indexPath, index);
-    const update = () => {
-      index.elapsedMs = Math.round(performance.now() - start);
-      writeJson(indexPath, index, "w");
+    if (settings) console.log("SCB time settings: " + JSON.stringify(settings));
+    const update = (finished = false) => {
+      if (finished || !settings) index.elapsedMs = elapsed();
+      if (settings && index.elapsedMs !== null) index.deviationMs = deviation(index.elapsedMs, settings.targets.run);
+      const pending = indexPath + ".pending";
+      writeJson(pending, index);
+      renameSync(pending, indexPath);
     };
 
     const disposed = new Set<string>();
@@ -144,20 +156,39 @@ export async function runOffline(request: RunRequest, mode: RunMode): Promise<Re
       const { checkpoint } = row;
       let stage = "task preparation";
       let lineFailure: string | null = null;
+      const begin = (kind: Stage) => {
+        if (!settings || !row.timing) return;
+        const timing = beginStage(settings, kind, elapsed());
+        row.timing[kind] = timing;
+        index.reason = (lineFailure ? lineFailure + ". " : "") +
+          `${checkpoint} ${stage}: no final outcome; reconcile before dispatching again.`;
+        return timing.window;
+      };
+      const finish = (kind: Stage) => {
+        const timing = row.timing?.[kind];
+        if (settings && timing && timing.elapsedMs === null) endStage(settings, kind, timing, elapsed());
+      };
       const stop = (reason: string, detail = ""): Reply => {
         index.reason = reason;
-        update();
+        update(true);
         return { code: 1, text: `scb run: stopped during ${reason}${detail} Evidence: ${indexPath}` };
       };
       try {
+        if (settings) stageWindow(settings, "implementation", elapsed());
         const task = plan.statement(checkpoint);
         const attempt = mkdtempSync(join(attempts, `${checkpoint}-`));
         const attemptId = basename(attempt);
         row.attemptIds.push(attemptId);
         row.implementation = null;
         stage = "implementation";
+        if (settings) index.reason = `${checkpoint}: preparing implementation handoff; no dispatch recorded.`;
         update();
-        const result = await launchTask(launcher, attempt, attemptId, task, plan.assets, startingSource, timeoutMs);
+        const result = await launchTask(launcher, attempt, attemptId, task, plan.assets, startingSource, () => {
+          const window = begin("implementation");
+          if (window) update();
+          return window ?? { controllerMs: timeoutMs };
+        });
+        finish("implementation");
         row.implementation = result.status;
         if (result.status !== "completed") {
           lineFailure = `${checkpoint} implementation: ${result.status}: ${result.reason}`;
@@ -169,6 +200,10 @@ export async function runOffline(request: RunRequest, mode: RunMode): Promise<Re
             stage = "doer disposal unconfirmed; reconcile the attempt before retrying";
             recordFabroRelease(result.evidence, disposed, "doer");
           }
+        }
+        if (settings) {
+          index.reason = lineFailure ?? `${checkpoint}: implementation retained; run interrupted before grading.`;
+          update();
         }
         if (lineFailure && (!result.snapshot || grading.kind !== "isolated")) return stop(lineFailure);
         if (!result.snapshot) throw new Error("Missing implementation snapshot.");
@@ -190,8 +225,6 @@ export async function runOffline(request: RunRequest, mode: RunMode): Promise<Re
           const submittedDigest = sourceDigest(result.snapshot);
           rejectDeclaredAssets(result.snapshot, assetPaths);
           stage = lineFailure ? "diagnostic grading" : "pinned offline evaluation";
-          row.purpose = lineFailure ? "diagnostic" : "normal";
-          row.evaluation = "failed";
           mkdirSync(join(output, checkpoint), { mode: 0o700 });
           row.evidence = `${checkpoint}/`;
           const number = parseCheckpointNumber(checkpoint.slice("checkpoint_".length));
@@ -200,9 +233,13 @@ export async function runOffline(request: RunRequest, mode: RunMode): Promise<Re
             command: "evaluate" as const, problem: request.problem, checkpoint: number,
             source: result.snapshot, output: grader,
           };
+          const window = begin("grading");
+          row.purpose = lineFailure ? "diagnostic" : "normal";
+          row.evaluation = window ? null : "failed";
           if (grading.kind === "isolated") {
             update();
-            gradeIsolated(grading.executable, evaluation, output, submittedDigest, fabroLab ? disposed : undefined);
+            gradeIsolated(grading.executable, evaluation, output, submittedDigest, fabroLab ? disposed : undefined, window);
+            finish("grading");
           } else {
             const grade = evaluate(evaluation);
             if (grade.code !== 0) throw new Error(grade.text);
@@ -217,14 +254,23 @@ export async function runOffline(request: RunRequest, mode: RunMode): Promise<Re
         row.verdict = `${graderRelative}/evaluation.json`;
         if (grading.kind === "isolated") {
           stage = "submission archival";
+          index.reason = lineFailure ?? `${checkpoint}: grade retained; archival unconfirmed.`;
+          update();
           archiveSubmission(grader);
           row.submission = `${graderRelative}/submission.tar`;
           row.digest = `${graderRelative}/submission.sha256`;
         }
         if (lineFailure) return stop(lineFailure, " (diagnostic grade retained).");
         startingSource = join(grader, "source");
+        if (settings) {
+          if (elapsed() >= settings.limits.run.seconds * 1000) return stop(`${checkpoint}: run hard limit reached`);
+          index.reason = `${checkpoint}: archived; run interrupted before completion.`;
+        }
         update();
       } catch (error) {
+        finish("implementation");
+        finish("grading");
+        if (row.evaluation === null) row.evaluation = "failed";
         const reason = describe(error);
         const unknownLineOutcome = stage === "implementation" && row.implementation === null;
         const reconciliation = unknownLineOutcome
@@ -242,7 +288,7 @@ export async function runOffline(request: RunRequest, mode: RunMode): Promise<Re
 
     index.status = "complete";
     index.reason = null;
-    update();
+    update(true);
     const outcome = grading.kind === "fixture"
       ? "Controlled offline run complete (not SCB grading)."
       : "Pinned offline grading complete (trusted catalog launcher).";

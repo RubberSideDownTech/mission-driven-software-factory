@@ -8,6 +8,7 @@ import { createUnstartedRun, type CommandRecord } from "../../available-assembly
 import { disposeRun } from "../../available-assembly-lines/plain-doer/disposal.ts";
 import { uploadGrade } from "./upload.ts";
 import { parseWorkRequest, type WorkRequest } from "../cli/request.ts";
+import { graderLimits } from "../cli/experiment-time.ts";
 import { stage } from "./setup.ts";
 import { collectResult, restoreGrade, resultArtifacts } from "./result.ts";
 
@@ -37,8 +38,9 @@ export function verifySubmission(text: string, runId: string, workflow: string, 
 
 async function run(work: string, request: Extract<WorkRequest, { command: "evaluate" }>) {
   const env = { HOME: work, TMPDIR: work, PATH: process.env.PATH, FABRO_NO_UPGRADE_CHECK: "true" };
+  const limits = graderLimits(process.env);
   const begin = performance.now();
-  const remaining = () => Math.floor(begin + 600000 - performance.now());
+  const remaining = () => Math.floor(begin + limits.controller * 1000 - performance.now());
   const call = (args: string[], timeout = 15000) => {
     const result = spawnSync("fabro", args, {
       cwd: work, env, timeout, killSignal: "SIGKILL", encoding: "utf8",
@@ -50,7 +52,7 @@ async function run(work: string, request: Extract<WorkRequest, { command: "evalu
   const version = JSON.parse(call(["version", "--json"]));
   if ([version.client, version.server].some(build => build?.git_sha !== "526d61b" ||
       build.version !== "0.423.0-nightly.0")) throw new Error("Expected Fabro 526d61b");
-  const transfer = stage(work, request, env);
+  const transfer = stage(work, request, env, process.env.SCB_FABRO_RUNTIME, limits);
   const commands: CommandRecord[] = [];
   const { runId, workflowVersionId } = await createUnstartedRun(work, env, commands, {
     commandStarted: () => performance.now(),
@@ -61,18 +63,22 @@ async function run(work: string, request: Extract<WorkRequest, { command: "evalu
   mkdirSync(request.output, { recursive: true, mode: 0o700 });
   const journal = join(request.output, "fabro-grade.jsonl");
   const record = (event: string) => appendFileSync(journal, JSON.stringify({
-    runId, workflowVersionId, event, elapsedMs: Math.round(performance.now() - begin),
+    runId, workflowVersionId, event, limits, elapsedMs: Math.round(performance.now() - begin),
   }) + "\n", { mode: 0o600 });
   record("submitted");
   verifySubmission(call(["inspect", "--json", runId]), runId, workflowVersionId,
     readFileSync(join(work, "task.fabro"), "utf8"));
+  if (limits.selected && remaining() < (limits.node + 30) * 1000) {
+    throw new Error("Insufficient time to start grading and collect the result");
+  }
   let report: Buffer;
   let waited = false;
   let confirmed = false;
   try {
     call(["start", runId]);
     record("started");
-    const endUpload = performance.now() + 315000;
+    const transferMs = limits.selected ? Math.min(315000, remaining() - (limits.execution + 30) * 1000) : 315000;
+    const endUpload = performance.now() + transferMs;
     await uploadGrade(transfer, work, async (local, remote, first) => {
       for (;;) {
         const time = Math.floor(endUpload - performance.now());
@@ -93,7 +99,9 @@ async function run(work: string, request: Extract<WorkRequest, { command: "evalu
       }
     }, index => record("retry-chunk-" + index));
     record("uploaded");
-    call(["wait", runId, "--timeout", String(Math.max(1, Math.floor(remaining() / 1000)))], Math.max(1, remaining()));
+    const waitMs = remaining() - (limits.selected ? 30_000 : 0);
+    if (waitMs < 1000) throw new Error("Grade execution deadline reached");
+    call(["wait", runId, "--timeout", String(Math.ceil(waitMs / 1000))], waitMs);
     waited = true;
     const deadline = performance.now() + Math.min(remaining(), 30000);
     report = collectResult(work, name => {

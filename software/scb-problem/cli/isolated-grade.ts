@@ -8,6 +8,7 @@ import { inputDigest, realArtifact, verifyAttemptEvidence } from "./implementati
 import { parseLineResult } from "./implementation-result.ts";
 import { catalogRevision } from "./problems.ts";
 import { sourceDigest } from "./source-tree.ts";
+import type { Window } from "./experiment-time.ts";
 import type { WorkRequest } from "./request.ts";
 import { trustedExecutable, verifyExecutable, writeJson } from "./run-handoffs.ts";
 
@@ -62,7 +63,7 @@ export function retainAttempt(root: string, id: string) {
 type Evaluation = Extract<WorkRequest, { command: "evaluate" }>;
 
 export function invokeGrader(
-  executable: ReturnType<typeof trustedExecutable>, request: Evaluation, cwd: string,
+  executable: ReturnType<typeof trustedExecutable>, request: Evaluation, cwd: string, window?: Window,
 ) {
   verifyExecutable(executable, "Isolated grader");
   const { source, output, problem, checkpoint } = request;
@@ -72,9 +73,13 @@ export function invokeGrader(
   ], {
     cwd, env: {
       PATH: process.env.PATH,
+      ...(window ? {
+        SCB_GRADE_LIMIT_SECONDS: String(window.seconds),
+        SCB_GRADE_OVERHEAD_SECONDS: String(window.overhead),
+      } : {}),
       ...(executable.path === join(import.meta.dir, "../fabro-grade/grade.ts") && process.env.SCB_FABRO_RUNTIME
         ? { SCB_FABRO_RUNTIME: process.env.SCB_FABRO_RUNTIME } : {}),
-    }, timeout: 720_000, killSignal: "SIGKILL",
+    }, timeout: window?.controllerMs ?? 720_000, killSignal: "SIGKILL",
     stdio: ["ignore", "ignore", "inherit"],
   });
   if (child.error || child.status !== 0) {
@@ -99,7 +104,7 @@ export function invokeGrader(
 
 export function gradeIsolated(
   executable: ReturnType<typeof trustedExecutable>, request: Evaluation, runRoot: string,
-  submittedDigest: string, disposed?: Set<string>,
+  submittedDigest: string, disposed?: Set<string>, window?: Window,
 ) {
   const file = join(request.output, "../measurement.json");
   const checkpoint = "checkpoint_" + request.checkpoint;
@@ -112,7 +117,7 @@ export function gradeIsolated(
   }
   record("started", null);
   try {
-    const { scorer, quality } = invokeGrader(executable, request, runRoot);
+    const { scorer, quality } = invokeGrader(executable, request, runRoot, window);
     if (disposed) recordFabroRelease(request.output, disposed, "grader");
     if (sourceDigest(join(request.output, "source")) !== submittedDigest) {
       throw new Error("The retained graded source does not match the submitted snapshot.");

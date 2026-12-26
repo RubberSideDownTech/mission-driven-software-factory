@@ -30,10 +30,10 @@ export function installationKiB(archiveBytes: number, runtimeKiB: number) {
 }
 
 export function stage(work: string, request: Extract<WorkRequest, { command: "evaluate" }>, env: NodeJS.ProcessEnv,
-  directory = process.env.SCB_FABRO_RUNTIME ?? "/opt") {
+  directory = process.env.SCB_FABRO_RUNTIME ?? "/opt", limits = { execution: 420, node: 550 }) {
   const { digest, size } = checkRuntime(directory);
   const { problem, checkpoint, source } = request;
-  const data = JSON.stringify({ problem, checkpoint: String(checkpoint), source: pack(source) });
+  const data = JSON.stringify({ problem, checkpoint: String(checkpoint), evaluationSeconds: limits.execution, source: pack(source) });
   if (Buffer.byteLength(data) > messageLimit) throw new Error("Submission exceeds transfer limit");
   writeFileSync(join(work, "request.json"), data, { flag: "wx", mode: 0o600 });
   const repo = resolve(import.meta.dir, "../../..");
@@ -53,7 +53,7 @@ export function stage(work: string, request: Extract<WorkRequest, { command: "ev
   const graph = `digraph ScbGrade {
   graph [goal="Install and run the offline SCB grader", on_failure="exit"]
   start [shape=Mdiamond]
-  grade [shape=parallelogram, timeout="550s", max_retries=0, script=${JSON.stringify(command)}]
+  grade [shape=parallelogram, timeout="${limits.node}s", max_retries=0, script=${JSON.stringify(command)}]
   exit [shape=Msquare]
   start -> grade -> exit
 }

@@ -162,7 +162,7 @@ function containedDirectory(root: string, path: string): string {
 export async function launchTask(
   launcher: Executable, directory: string, attemptId: string, task: string,
   assets: readonly { path: string; mode: number; bytes: Buffer }[], startingSource: string | null,
-  timeoutMs: number,
+  dispatch: () => { controllerMs: number; seconds?: number },
 ): Promise<TaskResult> {
   const request: TaskRequest = {
     version: 1, attemptId, requirements: "input/task.md", assets: "input/assets/", startingFiles: "input/source/",
@@ -183,7 +183,8 @@ export async function launchTask(
   writeFileSync(join(directory, request.requirements), task, { flag: "wx", mode: 0o600 });
   writeJson(join(directory, "request.json"), request);
   verifyExecutable(launcher, "Launcher");
-  const observation = await runLauncher(launcher.path, directory, timeoutMs);
+  const { controllerMs: timeoutMs, seconds } = dispatch();
+  const observation = await runLauncher(launcher.path, directory, timeoutMs, seconds);
   if (observation.kind === "deadline") throw new LauncherDeadlineError(timeoutMs, observation);
   verifyExecutable(launcher, "Launcher");
   const { exit } = observation;

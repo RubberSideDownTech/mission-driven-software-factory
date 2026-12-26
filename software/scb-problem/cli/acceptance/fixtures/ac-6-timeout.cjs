@@ -2,6 +2,11 @@ const { appendFileSync, mkdirSync, readFileSync, writeFileSync } = require("node
 const { join } = require("node:path");
 
 const directory = process.argv[2];
+const trial = join(directory, "../..");
+const plan = JSON.parse(readFileSync(join(trial, "problem-run.json")));
+const row = plan.results.find(item => item.attemptIds.includes(require("node:path").basename(directory)));
+require("node:assert/strict").equal(process.env.PLAIN_DOER_EXECUTION_SECONDS, String(row.timing.implementation.window.seconds));
+writeFileSync(join(__dirname, "at-launch"), JSON.stringify(plan.settings));
 const request = JSON.parse(readFileSync(join(directory, "request.json"), "utf8"));
 mkdirSync(join(directory, "output/source"), { recursive: true });
 mkdirSync(join(directory, "output/evidence"));
