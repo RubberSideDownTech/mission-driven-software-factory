@@ -62,6 +62,8 @@ This document credits the people, traditions, and open-source projects that shap
 
 ## Story Writing & Task Packets
 
+* **Matt Wynne, [BDD Discovery](https://github.com/mattwynne/skills/blob/4287afcdde89ca0e5ddb7b7b600127792c27962d/skills/bdd-discovery/SKILL.md):** Our [discovery skill](../.pi/skills/grill-with-docs/SKILL.md#refine-domain-knowledge) borrows Example Mapping’s separation of rules, concrete examples and unresolved questions. We use that distinction in conversation without requiring a permanent map. Deciding which meanings to share across stories is our adaptation.
+
 * **Matt Pocock’s [to-spec](https://github.com/mattpocock/skills/blob/b2fb44151ea2afdfc7a15b5928eff495285e2dc4/skills/engineering/to-spec/SKILL.md):** Our [story drafting skill](../.pi/skills/to-story/SKILL.md) borrows the practice of synthesizing a discussion rather than interviewing the expert again. Instead of publishing a spec to an issue tracker, it drafts one local story against the factory’s [story spec](../stories/story_spec.md).
 
 * **[GOV.UK Service Manual, “Learning about users and their needs”](https://www.gov.uk/service-manual/user-research/start-by-learning-user-needs) and [Lucassen et al., “Improving agile requirements: the Quality User Story framework and tool”](https://webspace.science.uu.nl/~dalpi001/papers/luca-dalp-werf-brin-16-rej.pdf):** The [story spec](../stories/story_spec.md) borrows the focus on what a person is trying to accomplish, including people who operate a service, and the distinction between filling in a template and giving a meaningful rationale. Requiring a human beneficiary for factory stories is our choice.

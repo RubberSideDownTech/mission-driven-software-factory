@@ -5,6 +5,7 @@ This glossary defines the **ubiquitous language** used across this software fact
 ## Core Loops & Architecture
 
 * **Software Factory:** A system in which agents produce work, check it against stated criteria, and use the findings to correct it. Here the factory also includes the people who choose what is worth testing and interpret the results. Producing a working referral form is not the same as learning whether it helps staff.
+* **Domain Model:** The shared meanings, relationships and rules people use to explain how their work fits together. For example, one factory installation can host several mission workspaces. Replacing a development machine does not by itself create a new mission.
 * **Factory Release:** An identified combination of the software we build for the factory and the underlying platform it runs on. A new version of either, or both together, makes a different release. For example, two installations can run the same release with different missions. Changing that release is distinct from updating a client application.
 * **Delivery Pipeline:** An assembly line that prepares a change, shows whether it is ready and, when authorized, applies it and checks the result. For example, an operator can see that a new factory release passed its tests while the previous one is still running.
 * **Continuous Delivery (delivery on command):** Keep software ready to deploy to production on request. For example, an operator can deploy the tested factory release tomorrow without rebuilding it or asking the original developer to finish the job.

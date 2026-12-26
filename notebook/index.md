@@ -21,6 +21,7 @@ The dated notes preserve questions and sources from before publication. The Dece
 | If you need to decide… | Start here |
 |---|---|
 | Can we trust a decision reviewer’s pass? | [Decision lab: what we measured and where to resume](entries/2026-12-22-decision-lab-handoff.md) |
+| What belongs in the domain model rather than a single story? | [Domain refinement: preserving mission work](entries/2026-12-26-domain-refinement.md) |
 | Where should a deployment agent start? | [Current design proposal](../software/factory-deployment/architecture.md) · [First planning trial](experiments/roam-deployment-plan.md) |
 | What did the deployment investigation establish? | [Mission enrollment and isolation gaps](entries/2026-12-25-roam-deployment-gaps.md) · [Controller footprint and cost screen](entries/2026-12-25-roam-footprint.md) |
 | Can we switch from Pi CLI to Roam? | [First launch and recovery checks after a rebuild](entries/2026-12-22-pi-roam.md) |
