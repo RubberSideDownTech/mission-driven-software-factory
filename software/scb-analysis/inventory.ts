@@ -1,8 +1,6 @@
 import { createHash } from "node:crypto";
 import { asObject, type JsonObject } from "./reconstruction";
 
-export const evaluatorRevision = "de70a479acce7b565d2d0c772f48d7c881c15510";
-
 type Category = "Core" | "Functionality" | "Regression" | "Error";
 type Outcome = "passed" | "failed" | "error" | "skipped";
 type Bucket = Exclude<Outcome, "error">;

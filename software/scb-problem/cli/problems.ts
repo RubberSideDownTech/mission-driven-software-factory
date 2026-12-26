@@ -3,8 +3,9 @@ import { realpathSync } from "node:fs";
 import { posix } from "node:path";
 import { parse } from "yaml";
 import type { CheckpointNumber, ProblemId } from "./request.ts";
+import { catalogRevision } from "../../scb-analysis/pins.ts";
 
-export const catalogRevision = "9cd9ca3a51c3d3e2a99d2488a25baf73a2204451";
+export { catalogRevision };
 
 type Problem = { id: string; checkpointCount: number };
 type ConfigObservation =

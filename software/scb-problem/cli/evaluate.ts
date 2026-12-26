@@ -6,7 +6,8 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, dirname, join } from "node:path";
-import { evaluatorRevision, reconcileInventory } from "../../scb-analysis/inventory.ts";
+import { reconcileInventory } from "../../scb-analysis/inventory.ts";
+import { evaluatorRevision } from "../../scb-analysis/pins.ts";
 import { asObject } from "../../scb-analysis/reconstruction.ts";
 import { qualityMetrics, scorer as qualityScorer } from "../../scb-analysis/quality.ts";
 import { directoryLocation, isWithin } from "../../scb-analysis/paths.ts";

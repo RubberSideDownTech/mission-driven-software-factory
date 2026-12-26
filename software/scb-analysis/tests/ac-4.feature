@@ -21,11 +21,15 @@ Feature: Reconstruct correctness from retained verdicts
     Then the analyst sees the selected verdict but no usable correctness because of "<reason>"
 
     Examples:
-      | problem                       | reason           |
-      | an absent execution report    | Execution report |
-      | a different collection hash   | collection hash  |
-      | a changed result with no change in totals | test identity |
-      | an unexplained count          | collection count |
+      | problem                                             | reason             |
+      | an absent execution report                          | Execution report   |
+      | a different collection hash                         | collection hash    |
+      | a changed result with no change in totals           | test identity      |
+      | an unexplained count                                | collection count   |
+      | a different catalog revision                        | catalog revision   |
+      | a different evaluator revision                      | evaluator revision |
+      | a pinned run with no collection hash                | collection hash    |
+      | a hash but no pinned run marker or execution report | Execution report   |
 
   Scenario: Report a fully passing trial as solved
     Given a relocated complete v1 trial with a fully passing normal verdict for every planned checkpoint

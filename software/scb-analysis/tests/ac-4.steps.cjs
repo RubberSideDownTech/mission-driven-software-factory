@@ -90,8 +90,18 @@ Given("the selected evidence has {string}", function (problem) {
   const folder = join(this.correctnessWorkspace, "trial/linked");
   const path = join(folder, "evaluation.json");
   const verdict = json(path);
+  const indexPath = join(this.correctnessWorkspace, "trial/problem-run.json");
+  const index = json(indexPath);
   if (problem === "an absent execution report") return rmSync(join(folder, "report.json"));
-  if (problem === "a different collection hash") verdict.test_collection_hash = "a".repeat(64);
+  if (problem === "a hash but no pinned run marker or execution report") {
+    delete index.evidenceKind;
+    put(indexPath, index);
+    return rmSync(join(folder, "report.json"));
+  }
+  if (problem === "a different catalog revision") return put(indexPath, { ...index, revision: "other" });
+  if (problem === "a different evaluator revision") return put(indexPath, { ...index, evaluatorRevision: "other" });
+  if (problem === "a pinned run with no collection hash") delete verdict.test_collection_hash;
+  else if (problem === "a different collection hash") verdict.test_collection_hash = "a".repeat(64);
   else if (problem === "an unexplained count") verdict.pytest_collected++;
   else if (problem === "a changed result with no change in totals") {
     verdict.tests["checkpoint_1-Core"].passed = ["example[two words]", "b"];

@@ -33,8 +33,9 @@ to the directory containing that record's attempt.json.
 Correctness uses selected verdicts to show strict (all categories), isolated
 (excluding Regression) and core (Core only) test counts and pass rates.
 For pinned-offline runs or verdicts with a collection hash, inventory checks
-the native report.json beside the selected verdict against the pinned evaluator
-rules. A reconciled inventory shows collected IDs, executed outcomes (including
+the native report.json beside the selected verdict. Both catalog and evaluator
+revisions must match the supported pins for that check.
+A reconciled inventory shows collected IDs, executed outcomes (including
 skips) and executionOnly outcomes absent from collection. All outcomes count
 as SCB recorded them. Missing or inconsistent evidence makes correctness
 unavailable. Older aggregate-only verdicts retain counts with inventory

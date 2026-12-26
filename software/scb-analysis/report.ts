@@ -1,7 +1,8 @@
 import { createHash } from "node:crypto";
 import { accessSync, constants, readFileSync, realpathSync, statSync } from "node:fs";
 import { dirname, isAbsolute, join, relative, sep } from "node:path";
-import { evaluatorRevision, reconcileInventory } from "./inventory";
+import { reconcileInventory } from "./inventory";
+import { catalogRevision, evaluatorRevision } from "./pins";
 import { checkpointQuality, summarizeQuality } from "./quality";
 import { checkpointCorrectness, summarizeCorrectness } from "./correctness";
 import { decodeLauncherResult, type LauncherResult } from "./launcher-result";
@@ -130,12 +131,15 @@ class PackageReader {
   }
 
   inventory(verdict: VerdictObservation, target: { problem: string; checkpoint: string },
-    revision: string | null, pinned: boolean) {
+    run: ReturnType<typeof planReconstruction>["run"], pinned: boolean) {
     if (!verdict.selected || !verdict.data) return null;
     if (!pinned && !Object.hasOwn(verdict.data, "test_collection_hash")) {
       return { state: "not_checked", reason: "No native inventory declared for this verdict." } as const;
     }
-    if (revision !== evaluatorRevision) {
+    if (run.catalogRevision !== catalogRevision) {
+      return { state: "unavailable", reason: "Cannot verify inventory for this catalog revision." } as const;
+    }
+    if (run.evaluatorRevision !== evaluatorRevision) {
       return { state: "unavailable", reason: "Cannot verify inventory for this evaluator revision." } as const;
     }
     const location = this.location(verdict.path);
@@ -213,7 +217,7 @@ export function readReport(root: string) {
     const evidence = reader.reference(state.evidence, "evidence");
     const verdict = reader.verdict(verdictSelection);
     const target = { problem: plan.run.problem, checkpoint, purpose: state.purpose };
-    const inventory = reader.inventory(verdict, target, plan.run.evaluatorRevision, index.evidenceKind === "pinned-offline");
+    const inventory = reader.inventory(verdict, target, plan.run, index.evidenceKind === "pinned-offline");
     return {
       checkpoint,
       ...state,
