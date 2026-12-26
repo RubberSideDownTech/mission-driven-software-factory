@@ -23,6 +23,7 @@ The dated notes preserve questions and sources from before publication. The Dece
 | Did correcting the grading environment change what passed? | [Calibration brief](experiments/scb-sol-medium.md) · [Same submissions, different grades](entries/2026-12-26-scb-regrade.md) · [Who chose the blocked path?](entries/2026-12-26-scb-write-contract.md) |
 | Can a clean build replace private grading packages? | [Offline installation and storage checks](entries/2026-12-26-scb-offline-build.md) |
 | Did a time limit actually stop grading? | [Late, stopped or never observed?](entries/2026-12-26-scb-time.md) |
+| What survives controller loss? | [Interrupted attempts and ambiguous worker release](entries/2026-12-26-scb-interruption.md) |
 | Who decides whether a setup warning changes a grade? | [Benchmark grading and measurement integrity](entries/2026-12-24-benchmark-grading.md) |
 | Can we trust a decision reviewer’s pass? | [Decision lab: what we measured and where to resume](entries/2026-12-22-decision-lab-handoff.md) |
 | Can we switch from Pi CLI to Roam? | [First launch and recovery checks after a rebuild](entries/2026-12-22-pi-roam.md) |
