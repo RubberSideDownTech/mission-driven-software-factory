@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { accessSync, constants, readFileSync, realpathSync, statSync } from "node:fs";
 import { dirname, isAbsolute, join, relative, sep } from "node:path";
+import { checkSubmission } from "./submission";
 import { reconcileInventory } from "./inventory";
 import { catalogRevision, evaluatorRevision } from "./pins";
 import { checkpointQuality, summarizeQuality } from "./quality";
@@ -184,6 +185,14 @@ class PackageReader {
     return { path, ...result };
   }
 
+  submission(submission: string | null, digest: string | null, selected: boolean) {
+    const submissionCheck = selected || submission !== null || digest !== null
+      ? checkSubmission(submission === null ? null : this.location(submission),
+        digest === null ? null : this.location(digest))
+      : null;
+    return { submission, digest, submissionCheck };
+  }
+
   attempt(id: string) {
     if (id === "." || id === ".." || id.includes("/") || id.includes("\0")) {
       throw new Error("Attempt IDs must be single path components.");
@@ -221,8 +230,7 @@ export function readReport(root: string) {
     return {
       checkpoint,
       ...state,
-      submission: reader.reference(state.submission, "submission"),
-      digest: reader.reference(state.digest, "digest"),
+      ...reader.submission(state.submission, state.digest, verdict.selected),
       verdict,
       inventory,
       correctness: inventory?.state === "unavailable"
@@ -239,6 +247,9 @@ export function readReport(root: string) {
       indexSha256: createHash("sha256").update(source).digest("hex"),
       ...plan.run,
     },
+    unverifiedSubmissions: checkpoints
+      .filter(row => row.submissionCheck && row.submissionCheck.state !== "matched")
+      .map(row => row.checkpoint),
     correctness: summarizeCorrectness(checkpoints),
     quality: summarizeQuality(checkpoints),
     checkpoints,
