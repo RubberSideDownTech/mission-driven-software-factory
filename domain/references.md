@@ -11,6 +11,8 @@ This document credits the people, traditions, and open-source projects that shap
 
 * **David Parnas, [On the Criteria To Be Used in Decomposing Systems into Modules](https://wstomv.win.tue.nl/edu/2ip30/references/criteria_for_modularization.pdf):** Parnas contrasts dividing a system by processing steps with hiding design decisions likely to change. [DR-0010](../decisions/0010-define-abstractions-by-what-their-users-rely-on.md) borrows the latter test for choosing boundaries, even when one decision affects several steps.
 
+* **Barbara Liskov and Jeannette Wing, [A Behavioral Notion of Subtyping](https://www.cs.cmu.edu/~wing/publications/LiskovWing94.pdf):** Liskov and Wing require properties established for a supertype to hold for its subtypes. [DR-0010](../decisions/0010-define-abstractions-by-what-their-users-rely-on.md) adapts that idea to replacing implementations: preserve what callers can rely on, even when no class hierarchy is involved.
+
 * **Erich Gamma, [Design Principles from Design Patterns](https://www.artima.com/articles/design-principles-from-design-patterns), interviewed by Bill Venners:** Gamma explains why overriding a method can tie a subclass to how its parent works. We borrow the preference for combining objects over inheriting code just to reuse it, not a ban on inheritance.
 
 * **John Hughes, [Why Functional Programming Matters](https://www.cse.chalmers.se/~rjmh/Papers/whyfp.pdf):** Hughes argues that how we can join solutions shapes how we can divide a problem. We apply that idea when choosing how parts of a system will work together, without prescribing a programming language.
