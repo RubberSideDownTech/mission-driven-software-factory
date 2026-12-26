@@ -82,7 +82,7 @@ export function invokeGrader(
   }
   verifyExecutable(executable, "Isolated grader");
   const file = (name: string) => realArtifact(output, name, "file");
-  validateVerdict(file("evaluation.json"), request);
+  validateVerdict(file("evaluation.json"), file("report.json"), request);
   const submission = readObject(file("submission.json"));
   const tools = readObject(file("tools.json"));
   if (submission.catalogRevision !== catalogRevision || submission.problem !== problem ||
@@ -90,7 +90,6 @@ export function invokeGrader(
       tools.evaluatorRevision !== evaluatorRevision || !tools.scorer || typeof tools.scorer !== "object") {
     throw new Error("Isolated grader returned a different submission or evaluator.");
   }
-  readObject(file("report.json"));
   const report = readObject(file("quality.json"));
   if (!compatibleScorer(tools.scorer)) throw new Error("Unexpected quality scorer");
   const metrics = qualityMetrics(report, readFileSync(file("quality.stderr.log"), "utf8"));

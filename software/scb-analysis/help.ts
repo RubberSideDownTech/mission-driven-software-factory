@@ -32,6 +32,13 @@ to the directory containing that record's attempt.json.
 
 Correctness uses selected verdicts to show strict (all categories), isolated
 (excluding Regression) and core (Core only) test counts and pass rates.
+For pinned-offline runs or verdicts with a collection hash, inventory checks
+the native report.json beside the selected verdict against the pinned evaluator
+rules. A reconciled inventory shows collected IDs, executed outcomes (including
+skips) and executionOnly outcomes absent from collection. All outcomes count
+as SCB recorded them. Missing or inconsistent evidence makes correctness
+unavailable. Older aggregate-only verdicts retain counts with inventory
+not_checked; those counts are not a verification of individual tests.
 A checkpoint with no tests in a metric does not solve that metric. Diagnostic
 grades are shown separately and do not earn solve credit. A usable v1 verdict
 without a recorded grading purpose has kind "unknown": its counts are shown

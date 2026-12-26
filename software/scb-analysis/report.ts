@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { accessSync, constants, readFileSync, realpathSync, statSync } from "node:fs";
-import { dirname, isAbsolute, join, sep } from "node:path";
+import { dirname, isAbsolute, join, relative, sep } from "node:path";
+import { evaluatorRevision, reconcileInventory } from "./inventory";
 import { checkpointQuality, summarizeQuality } from "./quality";
 import { checkpointCorrectness, summarizeCorrectness } from "./correctness";
 import { decodeLauncherResult, type LauncherResult } from "./launcher-result";
@@ -128,6 +129,28 @@ class PackageReader {
     return selection;
   }
 
+  inventory(verdict: VerdictObservation, target: { problem: string; checkpoint: string },
+    revision: string | null, pinned: boolean) {
+    if (!verdict.selected || !verdict.data) return null;
+    if (!pinned && !Object.hasOwn(verdict.data, "test_collection_hash")) {
+      return { state: "not_checked", reason: "No native inventory declared for this verdict." } as const;
+    }
+    if (revision !== evaluatorRevision) {
+      return { state: "unavailable", reason: "Cannot verify inventory for this evaluator revision." } as const;
+    }
+    const location = this.location(verdict.path);
+    if ("unavailable" in location) return { state: "unavailable", reason: location.unavailable } as const;
+    const path = relative(this.root, join(dirname(location.path), "report.json"));
+    const report = this.observeJson(path);
+    if (!report.data) return { state: "unavailable", path, reason: "Execution report: " + report.unavailable } as const;
+    try {
+      return { state: "reconciled", path, ...reconcileInventory(verdict.data, report.data, target) } as const;
+    } catch (error) {
+      const reason = error instanceof Error ? error.message : "Unrecognized test evidence.";
+      return { state: "unavailable", path, reason } as const;
+    }
+  }
+
   private launcherResult(directory: string, id: string): { path: string } & LauncherResult {
     const path = childPath(directory, "result.json");
     let file: TextObservation;
@@ -184,17 +207,23 @@ class PackageReader {
 export function readReport(root: string) {
   const reader = new PackageReader(root);
   const source = reader.index();
-  const plan = planReconstruction(parseIndex(source.toString("utf8")));
+  const index = parseIndex(source.toString("utf8"));
+  const plan = planReconstruction(index);
   const checkpoints = plan.checkpoints.map(({ checkpoint, attemptIds, verdictSelection, ...state }) => {
     const evidence = reader.reference(state.evidence, "evidence");
     const verdict = reader.verdict(verdictSelection);
+    const target = { problem: plan.run.problem, checkpoint, purpose: state.purpose };
+    const inventory = reader.inventory(verdict, target, plan.run.evaluatorRevision, index.evidenceKind === "pinned-offline");
     return {
       checkpoint,
       ...state,
       submission: reader.reference(state.submission, "submission"),
       digest: reader.reference(state.digest, "digest"),
       verdict,
-      correctness: checkpointCorrectness(verdict, { problem: plan.run.problem, checkpoint, purpose: state.purpose }),
+      inventory,
+      correctness: inventory?.state === "unavailable"
+        ? { kind: "unavailable" as const, reason: inventory.reason }
+        : checkpointCorrectness(verdict, target),
       evidence,
       attempts: attemptIds.map((id) => reader.attempt(id)),
       ...reader.measurements(evidence),

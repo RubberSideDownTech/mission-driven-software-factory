@@ -180,6 +180,8 @@ under <output>. On completion the command prints that location. The retained
 source/ contains the graded files; submission.json identifies the requested
 target. evaluation.json and report.json are native SCB outputs, quality.json
 is the raw scorer report, and tools.json identifies the tools used.
+The lab checks collection identity separately from all reported test outcomes.
+Unexplained differences stop grading; they are not failed tests.
 Provide sg and ast-grep in the scorer environment bin directory. Scorer
 diagnostics in quality.stderr.log or incomplete metrics stop the grade.
 Logs and
