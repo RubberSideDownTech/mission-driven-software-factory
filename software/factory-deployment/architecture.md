@@ -25,7 +25,8 @@ These are applications and data stores, not a requirement for a separate service
 flowchart TD
     O[Operator] -->|Asks| P[Pi CLI in checkout]
     P -->|Reads| R[Versioned recipe and contracts]
-    P -->|Proposes| E[Protected executor]
+    P -->|Requests| L[Delivery pipeline]
+    L -->|Submits| E[Protected executor]
     O -->|Approves| E
     E -->|Verifies| R
     E -->|Records| I[Private installation records]
@@ -35,7 +36,17 @@ flowchart TD
     S -->|Scoped work| W[Mission worker]
 ```
 
-The assistant explains a plan and reports observations. It cannot authorize execution. The executor takes the approved revision from a trusted source, not commands or binaries from a writable working tree. It can provision workers only for a separately authorized addition. The Roam operator can complete manual enrollment. No privileged executor or management connection belongs in a mission.
+The assistant explains a plan and reports observations. It cannot authorize execution. The executor takes the approved revision from a trusted source, not commands or binaries from a writable working tree. It can provision workers only for a separately authorized addition. The pipeline can pause for the operator to complete a sign-in or other private enrollment step. It verifies the result before continuing. No privileged executor or management connection belongs in a mission.
+
+## Continuous delivery
+
+[One delivery path](../../decisions/0014-deliver-factory-changes-through-a-pipeline.md) supports three operations. Pi can run the planning stage locally without cloud access. Before the first live operation the operator establishes the protected execution and approval path independently of Roam. A pipeline run can finish without the initiating chat. The pipeline coordinates the steps; it does not give a build job the executor’s credentials.
+
+1. **Prepare.** For each submitted release candidate, automatically assemble the exact factory software, platform versions and definitions. Test the combination and the proposed transition in isolation. Keep the results tied to immutable artifact identities. Enrollment instead checks the requested workspace against the verified running release; it does not build a new controller.
+2. **Decide.** Show what passed, failed or is still unknown. Evaluate changes to the pipeline under the prior trusted rules. Independent review, approval to integrate code and permission to change a specific installation are separate decisions. A green build or merge grants no live authority.
+3. **Apply and verify.** The protected executor checks the approved inputs against the current target and uses the tested artifacts without rebuilding them. Record the run and observed outcome outside the installation, including failed and interrupted operations. A private run record must distinguish ready to release, authorized, applied and verified.
+
+The existing [publication workflow](../../.github/workflows/publication.yml) screens proposed Git changes. It does not deliver releases. We have not selected a runner or hosting service for the pipeline. This proposal does not change how clients release their applications.
 
 ## First deployment target
 
@@ -77,7 +88,7 @@ The operator establishes the first trusted executor and private approval path **
 
 **Proposed third capability.** Deploy establishes an installation. Add enrolls a mission. [Update](capabilities_spec.md#update-a-factory-installation) moves the same installation between [factory releases](../../domain/glossary.md#core-loops--architecture). Keep the last verified release and attempt history outside Roam from the first deployment. In particular, an approved deployment of A is not permission to replace B with A later. Check that at the protected executor, not just in newer Pi instructions.
 
-The first exercise could keep Roam fixed and change one factory behavior. A later runtime or plugin change may migrate stored data. [Roam 1.11.0 backup rules](https://github.com/earendil-works/pi/blob/v1.11.0/apps/roam/plugins/backup/README.md) describe a backup that follows those changes, not an automatic pre-migration restore point. Before attempting such a transition, demonstrate restoration of an independent pre-change copy with the compatible release and external effects blocked. Reinstalling an older executable is not data recovery.
+Start with a factory-only change on the same Roam version. Exercise a platform-only change and then a combined change. The two versions can advance independently. A combined update is one reviewed transition, not two simultaneous writers. If it needs intermediate versions, validate their compatibility before use. A runtime or plugin change may migrate stored data. [Roam 1.11.0 backup rules](https://github.com/earendil-works/pi/blob/v1.11.0/apps/roam/plugins/backup/README.md) describe a backup that follows those changes, not an automatic pre-migration restore point. Before attempting such a transition, demonstrate restoration of an independent pre-change copy with the compatible release and external effects blocked. Reinstalling an older executable is not data recovery.
 
 ## Build in this order
 
@@ -94,4 +105,4 @@ The first exercise could keep Roam fixed and change one factory behavior. A late
 
 Work one agreed criterion at a time. At each consequential design change, ask Opus 5.6 for a concrete wrong outcome the draft still permits. Use only an authorized review route; keep the critique private, report a missing review and resolve gaps against the human intent. This is the review arrangement for this effort, not a dependency of deployed factories. At handoff use a fresh independent reviewer with the exact candidate, contract and evidence under the [implementation spec](../implementation_spec.md). Record which promise changed, the counterexample and what now distinguishes the right behavior. A critique is not a verdict, and a verdict is not approval to integrate or spend.
 
-The [earlier cloud trial](../../notebook/experiments/roam-cloud-factory.md) describes useful controls for two-device work, losses, cleanup and cost. Its provider-specific setup and any prior permissions do **not** transfer. Write the applicable live brief and agree on spend, location, data, lifetime, cleanup owner and fixed stop conditions first. Do not use automation to silently roll back migrated data. Keep customer-facing access, event automation, selective migration and a second runtime out of the initial demonstration.
+The [earlier cloud trial](../../notebook/experiments/roam-cloud-factory.md) describes useful controls for two-device work, losses, cleanup and cost. Its provider-specific setup and any prior permissions do **not** transfer. Write the applicable live brief and agree on spend, location, data, lifetime, cleanup owner and fixed stop conditions first. Do not use automation to silently roll back migrated data. Keep customer-facing access, autonomous commissioning of work from events, selective migration and a second runtime out of the initial demonstration.

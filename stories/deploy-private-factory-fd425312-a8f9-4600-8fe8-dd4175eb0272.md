@@ -2,7 +2,7 @@
 Status: Proposed
 Epic: Commission a shared factory
 Order: 1
-Source: Operator’s 25 December 2026 request to separate deployment from adding a mission. See the [bootstrap findings](../notebook/entries/2026-12-24-roam-bootstrap.md).
+Source: Operator’s 25 December 2026 request to separate deployment from adding a mission. The operator added pipeline-driven delivery on 26 December 2026. See the [bootstrap findings](../notebook/entries/2026-12-24-roam-bootstrap.md).
 
 ## Outcome
 As the factory operator, I want the Pi CLI agent in a fresh checkout to help me deploy and verify a private factory before I choose what to work on. After setup, ask which steps still depended on the original builder or an earlier conversation.
@@ -11,19 +11,19 @@ As the factory operator, I want the Pi CLI agent in a fresh checkout to help me 
 <a id="ac-1"></a>
 
 ### AC-1 — See the plan before making changes
-- [ ] **Given** a fresh checkout of a reviewed revision, a working Pi CLI and no running Roam installation, **when** I start `pi` at the repository root and ask for a deployment plan, **then** the agent uses the checkout’s infrastructure definitions to show the target, intended resources, costs with assumptions and unknowns, required authorizations and my next step. It distinguishes supplied inputs from missing or unverified prerequisites. Planning needs neither a mission nor cloud credentials and makes no infrastructure changes or purchases.
+- [ ] **Given** a fresh checkout of a reviewed revision, a working Pi CLI and no running Roam installation, **when** I start `pi` at the repository root and ask for a deployment plan, **then** the agent uses the delivery pipeline’s local planning stage and the checkout’s infrastructure definitions to show the target, intended resources, costs with assumptions and unknowns, required authorizations and my next step. It distinguishes supplied inputs from missing or unverified prerequisites. Planning needs neither a mission nor cloud credentials and makes no infrastructure changes or purchases.
 
 Example: “Plan a private factory on GCP in us-central1. Don’t deploy.” Without a project, Pi identifies that gap rather than assuming an account. An estimate is not a live availability check.
 
 <a id="ac-2"></a>
 
 ### AC-2 — Deploy an empty installation
-- [ ] **Given** an authorized cloud account and no prepared host, **when** I ask the repo’s Pi CLI agent to deploy, **then** it guides me through owner enrollment and requests execution of the reviewed infrastructure as code. With the prerequisites in place and my approval I get an always-on, persistent GCP Roam controller. It has no mission workspaces, not even one for factory development. Deployment neither provisions development workers nor connects mission repositories, imports client data or invites clients.
+- [ ] **Given** an authorized cloud account and no prepared host, **when** I ask the repo’s Pi CLI agent to deploy, **then** it guides me through owner enrollment and requests a delivery pipeline run for the reviewed infrastructure as code. I can retrieve the run and its outcome after closing Pi. With the prerequisites in place and my approval I get an always-on, persistent GCP Roam controller. It has no mission workspaces, not even one for factory development. Deployment neither provisions development workers nor connects mission repositories, imports client data or invites clients.
 
 <a id="ac-3"></a>
 
 ### AC-3 — Limit provisioning authority
-- [ ] **When** a deployment is requested, **then** infrastructure permits changes only within my explicit authorization for the matching revision, plan, target and spending limits. Without matching authorization nothing changes and Pi identifies what is missing. Neither the agent nor the checkout can retrieve reusable provisioning credentials.
+- [ ] **When** a deployment is requested, **then** infrastructure permits changes only through the protected pipeline executor and within my explicit authorization for the matching revision, tested artifacts, plan, target and spending limits. Without matching authorization nothing changes and Pi identifies what is missing. Neither the agent nor the checkout can retrieve reusable provisioning credentials.
 
 <a id="ac-4"></a>
 
@@ -49,6 +49,13 @@ Example: “Plan a private factory on GCP in us-central1. Don’t deploy.” Wit
 
 ### AC-8 — Deploy again without resetting the factory
 - [ ] **Given** a verified installation, **when** I repeat the deployment from a fresh checkout with the same approved inputs, **then** Pi confirms the same installation without duplicate resources, lost enrollment or weaker restrictions. Any missions added since setup, their work and their access boundaries remain intact. Empty describes a new installation, not the desired state of every rerun.
+
+<a id="ac-9"></a>
+
+### AC-9 — Prepare a release without deploying it
+- [ ] **When** I submit a factory release candidate to the delivery pipeline, **then** it automatically prepares and tests the exact combination of factory software, platform and deployment definitions without live credentials or changes to the installation. I can identify the revision, artifacts, checks and results for that run. Failed or missing required checks block release. Passing checks alone cannot integrate or deploy code. Only the independently reviewed, tested artifacts can be deployed, not replacements built after approval.
+
+Example: submit a change that disables its own failing check. The pipeline rules already in force still judge the candidate. An edited workflow cannot grant itself release authority.
 
 ## Task packet
 Target directory: software/factory-deployment/

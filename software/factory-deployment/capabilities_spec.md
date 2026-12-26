@@ -1,4 +1,4 @@
-# Factory deployment and mission enrollment
+# Deploy, enroll and update through a delivery pipeline
 
 **Proposed behavior, not an implementation report.** This is the current capability map for the [initial architecture](architecture.md). The operator owns agreement. An agent can propose changes. [Agree on the behavior before implementation](../../decisions/0004-establish-an-explicit-behavioral-contract.md); neither a story review nor this map authorizes a deployment.
 
@@ -8,12 +8,15 @@ A story proposes a change. Each row below selects the acceptance criteria (ACs) 
 
 When an agreed change replaces a promise, change the relevant links and examples together. Keep links to unaffected criteria, including those in older stories. Do not rewrite frozen promises. If the map, examples and selected criteria disagree, resolve that with the operator before building. Record the exact Git tree and criterion IDs for the attempt. This applies the [Phoenix distinctions](../../domain/references.md#design--problem-framing) without requiring a code generator or a second requirements database.
 
+[Continuous delivery](architecture.md#continuous-delivery) applies across these operations. Planning can stop locally. For a live change the operator can follow one run from exact inputs to an independently verified outcome. A successful build means neither approved nor installed.
+
 ## Deploy a factory installation
 
 **Boundary:** From reviewed definitions and operator-supplied target information to a plan, then, only under separate authority, to one verified private installation. Deployment owns controller resources, not the list of missions. On a rerun it must not make a populated installation empty.
 
 | Operator decision | Selected promises | Distinguishing example |
 |---|---|---|
+| Is the candidate ready? | [Deploy 9](../../stories/deploy-private-factory-fd425312-a8f9-4600-8fe8-dd4175eb0272.md#ac-9) | A green build with no live approval leaves the running release unchanged. A rebuild from the same tag cannot substitute for the tested artifacts. |
 | What would be created? | [Deploy 1](../../stories/deploy-private-factory-fd425312-a8f9-4600-8fe8-dd4175eb0272.md#ac-1) | A region without a project still permits an estimate. Pi identifies the missing project; it cannot claim a live quota check. |
 | May anything change? | [Deploy 2](../../stories/deploy-private-factory-fd425312-a8f9-4600-8fe8-dd4175eb0272.md#ac-2) · [3](../../stories/deploy-private-factory-fd425312-a8f9-4600-8fe8-dd4175eb0272.md#ac-3) | An approval for one project cannot create in another. A fresh approved deployment creates no factory mission, client or worker. |
 | Can I enter privately from another device? | [Deploy 4](../../stories/deploy-private-factory-fd425312-a8f9-4600-8fe8-dd4175eb0272.md#ac-4) · [5](../../stories/deploy-private-factory-fd425312-a8f9-4600-8fe8-dd4175eb0272.md#ac-5) | A second authorized device works with the first off. Private network access alone does not admit the visitor to Roam. |
@@ -42,11 +45,12 @@ Use the repository’s existing Pi interface. Keep the calculation testable apar
 
 ## Update a factory installation
 
-**Proposed boundary:** From an observed installation and a specific target release to a verified transition or an explicit stop. Neither adding a workspace nor deploying a client application is part of an update. The [scope of the first runtime change](../../stories/update-factory-75d274f6-9076-46d5-a895-831e6772bcbe.md#ac-1) is open.
+**Proposed boundary:** From an observed installation and a specific target release to a verified transition or an explicit stop. Neither adding a workspace nor deploying a client application is part of an update. The release identifies both the factory software and the platform, even when one stays fixed.
 
 | Operator decision | Selected promises | Distinguishing example |
 |---|---|---|
 | What would change? | [Update 1](../../stories/update-factory-75d274f6-9076-46d5-a895-831e6772bcbe.md#ac-1) | The repo says B but the installation still runs A. Report both. |
+| Can I change either component or both? | [Update 8](../../stories/update-factory-75d274f6-9076-46d5-a895-831e6772bcbe.md#ac-8) | Separate successful tests with the previous versions cannot qualify a new pair. |
 | Is the switch safe and authorized? | [Update 2](../../stories/update-factory-75d274f6-9076-46d5-a895-831e6772bcbe.md#ac-2) · [3](../../stories/update-factory-75d274f6-9076-46d5-a895-831e6772bcbe.md#ac-3) | An active assignment that cannot pause safely blocks the switch even with approval. |
 | Can work resume? | [Update 4](../../stories/update-factory-75d274f6-9076-46d5-a895-831e6772bcbe.md#ac-4) · [5](../../stories/update-factory-75d274f6-9076-46d5-a895-831e6772bcbe.md#ac-5) | A changed status report with a newly accessible controller shell is not success. |
 | What if the switch was interrupted or repeated? | [Update 6](../../stories/update-factory-75d274f6-9076-46d5-a895-831e6772bcbe.md#ac-6) · [7](../../stories/update-factory-75d274f6-9076-46d5-a895-831e6772bcbe.md#ac-7) | A timeout is not proof that A is still installed. After B is verified, an old A checkout cannot undo it. |

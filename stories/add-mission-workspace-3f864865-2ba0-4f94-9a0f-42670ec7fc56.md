@@ -2,7 +2,7 @@
 Status: Proposed
 Epic: Commission a shared factory
 Order: 2
-Source: Operator’s 25 December 2026 request to add the Software Factory first because we control it, then use the same operation for clients. See the [authority investigation](../notebook/entries/2026-12-24-roam-authority.md).
+Source: Operator’s 25 December 2026 request to add the Software Factory first because we control it, then use the same operation for clients. The operator added pipeline-driven delivery on 26 December 2026. See the [authority investigation](../notebook/entries/2026-12-24-roam-authority.md).
 
 ## Outcome
 As the factory operator, I want to add one mission to an existing installation so I can start work without rebuilding the factory or interrupting another mission. After adding the second mission, ask which steps still required changing the factory itself.
@@ -11,14 +11,14 @@ As the factory operator, I want to add one mission to an existing installation s
 <a id="ac-1"></a>
 
 ### AC-1 — Choose one mission and its destination
-- [ ] **Given** an [installation verified for onboarding](deploy-private-factory-fd425312-a8f9-4600-8fe8-dd4175eb0272.md#ac-6), **when** I start `pi` at the repository root and ask to add one mission, **then** the agent identifies the destination, mission, permitted repositories, development environment, required access, limits and expected costs or unknowns for my review. Missing or ambiguous bindings stop the operation without changes. No other mission is required.
+- [ ] **Given** an [installation verified for onboarding](deploy-private-factory-fd425312-a8f9-4600-8fe8-dd4175eb0272.md#ac-6), **when** I start `pi` at the repository root and ask to add one mission, **then** the agent presents the delivery pipeline’s plan identifying the destination, mission, permitted repositories, development environment, required access, limits and expected costs or unknowns for my review. Missing or ambiguous bindings stop the operation without changes. No other mission is required.
 
 First example: “Add the Software Factory mission to the private factory we deployed. Use the reviewed factory repository.” Pi distinguishes the checkout used for deployment from the development copy. The operator confirms the target rather than relying on a previous conversation.
 
 <a id="ac-2"></a>
 
 ### AC-2 — Add exactly one workspace
-- [ ] **When** I authorize the proposed addition for that target and scope, **then** the Pi CLI agent guides enrollment and I can open exactly one new mission workspace in Roam with its own development environment and the approved repositories. The controller is not redeployed. Existing missions retain their work, availability and access restrictions. Without matching authorization no resources or grants change. Adding a mission neither invites a client nor grants production access.
+- [ ] **When** I authorize the proposed addition for that target and scope, **then** the Pi CLI agent requests an enrollment run through the delivery pipeline. I can inspect the run and open exactly one new mission workspace in Roam with its own development environment and the approved repositories. The controller is not redeployed. Existing missions retain their work, availability and access restrictions. Only the authorized enrollment run can change the requested resources or grants. A direct request from the agent cannot bypass it. Adding a mission neither invites a client nor grants production access.
 
 For the demonstration, add the Software Factory first. Repeat the same operation separately for Client A and Client B using synthetic applications. Use no real client data or credentials in any step.
 
