@@ -82,7 +82,7 @@ This document credits the people, traditions, and open-source projects that shap
 
 * **[OpenAI, Sandbox security](https://developers.openai.com/api/docs/guides/agents-api/environments/security) and [Anthropic, How we contain Claude across products](https://www.anthropic.com/research/how-we-contain-claude):** [DR-0006](../decisions/0006-contain-agent-execution-through-infrastructure.md) borrows OpenAI’s separation of workloads and credentials and Anthropic’s observation that access to a service grants capabilities, not just connectivity.
 
-* **[boxd, Host-bound secrets](https://docs.boxd.sh/guides/env-secrets#host-bound-secrets):** boxd documents how a workspace can use a placeholder while infrastructure substitutes the real credential in selected parts of HTTPS requests to designated hosts.
+* **[boxd, Host-bound secrets](https://docs.boxd.sh/guides/env-secrets#host-bound-secrets):** boxd documents how a workspace can use a placeholder while infrastructure substitutes the real credential in selected parts of HTTPS requests to designated hosts. Our [glossary](glossary.md#agent-traces--credentials) uses this example to explain host-bound secrets without prescribing a provider.
 
 * **SprocketLab, [SlopCodeBench (SCB)](https://github.com/SprocketLab/slop-code-bench):** SCB supplies coding requirements in successive checkpoints and grades the submitted software. We use it to compare approaches under evolving requirements. The grades measure behavior on the supplied problems, not whether the factory chose a worthwhile problem.
 
