@@ -19,6 +19,9 @@ This document credits the people, traditions, and open-source projects that shap
 
 * **Harold Abelson and Gerald Jay Sussman with Julie Sussman, [Structure and Interpretation of Computer Programs, §2.2](https://sarabander.github.io/sicp/html/2_002e2.xhtml):** The authors describe closure: a combination can itself take part in the same kind of combination. We adapt that idea to [composition](../decisions/0012-favor-composition.md): an assembly line can serve as one machine in another line when it fulfills that job’s contract.
 
+* **Chad Fowler, [The Phoenix Primitives](https://chadfowler.com/regenerative-software/3mjfruwwuck2d/):** Fowler separates specification, evaluation, context boundary and provenance from replaceable code. Our [deployment contracts](../software/factory-deployment/capabilities_spec.md) use those distinctions to trace a promise to its checks and the revision they assessed. This does not assume we can regenerate working software or recover live data from a specification.
+* **Simon Brown’s [C4 model](https://c4model.com/diagrams):** We use different views for a system’s relationships, the applications and stores inside it, and their deployment. The [factory diagrams](../software/factory-deployment/architecture.md) add authority boundaries to show who may request a change and who can make it.
+
 * **Alberto Brandolini’s [EventStorming](https://www.eventstorming.com/) and the [DDD Crew glossary](https://ddd-crew.github.io/eventstorming-glossary-cheat-sheet/):** EventStorming brings participants together to explore what happened and how people responded. Our approach to mapping handoffs borrows the timeline and the distinction between an event and a policy. Asking which decisions need human, agentic or deterministic compute is our addition.
 * **IEEE Task Force on Process Mining, [Process Mining Manifesto](https://www.tf-pm.org/upload/1580737614108.pdf):** Process mining uses event logs to discover and assess how work flows. Our proposed reconstruction borrows the idea of checking an account against recorded events. We compare recorded events with the operator’s recollection to explore gaps and disagreements in the timeline.
 
@@ -59,6 +62,10 @@ This document credits the people, traditions, and open-source projects that shap
 
 ## Story Writing & Task Packets
 
+* **John De Goes, [Foundations of Quality Software](https://degoes.net/foundations-of-quality-software-2026/):** Our [planning example](../notebook/entries/2026-12-26-evaluating-factory-promises.md) borrows the practice of matching checks to particular mistakes. We use contrasting cases to elicit properties and deliberate faults to question the checks. The workshop’s results do not establish how well our factory detects defects.
+
+* **Matt Wynne, [BDD Discovery](https://github.com/mattwynne/skills/blob/4287afcdde89ca0e5ddb7b7b600127792c27962d/skills/bdd-discovery/SKILL.md):** Our [discovery skill](../.pi/skills/grill-with-docs/SKILL.md#refine-domain-knowledge) borrows Example Mapping’s separation of rules, concrete examples and unresolved questions. We use that distinction in conversation without requiring a permanent map. Deciding which meanings to share across stories is our adaptation.
+
 * **Matt Pocock’s [to-spec](https://github.com/mattpocock/skills/blob/b2fb44151ea2afdfc7a15b5928eff495285e2dc4/skills/engineering/to-spec/SKILL.md):** Our [story drafting skill](../.pi/skills/to-story/SKILL.md) borrows the practice of synthesizing a discussion rather than interviewing the expert again. Instead of publishing a spec to an issue tracker, it drafts one local story against the factory’s [story spec](../stories/story_spec.md).
 
 * **[GOV.UK Service Manual, “Learning about users and their needs”](https://www.gov.uk/service-manual/user-research/start-by-learning-user-needs) and [Lucassen et al., “Improving agile requirements: the Quality User Story framework and tool”](https://webspace.science.uu.nl/~dalpi001/papers/luca-dalp-werf-brin-16-rej.pdf):** The [story spec](../stories/story_spec.md) borrows the focus on what a person is trying to accomplish, including people who operate a service, and the distinction between filling in a template and giving a meaningful rationale. Requiring a human beneficiary for factory stories is our choice.
@@ -71,6 +78,7 @@ This document credits the people, traditions, and open-source projects that shap
 
 ## Interfaces for people and agents
 
+* **Earendil’s [Pi CLI and Pi Roam](https://earendil.com/posts/pi-roam/):** Pi offers a terminal agent and a browser workspace. Our deployment demonstration uses the terminal agent to help set up the browser workspace, so getting started does not depend on an existing Roam server.
 * **[Pi Roam HTML widgets](https://github.com/earendil-works/pi/blob/v1.11.0/apps/roam/plugins/html-widgets/README.md):** Widgets share state with agents and can send a message to the session. In our [run report](../notebook/entries/2026-12-24-building-through-use.md), a refresh request carried the operator’s selection. The grades stayed outside that shared state.
 * **[Mitchell Hashimoto’s Rex block demo](https://x.com/mitchellh/status/2135139540893577598):** A block can look like a terminal while offering structured operations. That distinction shaped our [comparison with Roam](../notebook/entries/2026-12-23-agentic-surfaces.md): what can an agent do without interpreting the screen?
 * **[Cursor Canvases](https://cursor.com/blog/canvas):** Cursor reports using a skill to generate interactive views of evaluation failures. That suggests saving a recipe for a recurring investigation before building a separate application.
