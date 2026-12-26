@@ -284,6 +284,13 @@ These are operational stops; inspect retained evidence and verify release.
 If the launcher reports failure or timeout with usable source, this mode
 grades it once for diagnosis and stops. The index keeps the original stop
 reason and records any later error in the checkpoint's secondaryFailure.
+After interruption follow each result's evidence directory to measurement.json.
+The originalStatement path is relative to that directory. Each grader attempt
+records the submittedSource path relative to the run, the line attempt ID and
+the submitted tree digest. It is not an archive checksum or proof of release.
+If the line did not return, attempts/<id>/attempt.json can identify the staged
+inputs while leaving the outcome and usage null. Check the attempt directory
+for partial logs. Never select an unindexed result or infer a grade from files.
 Set SCB_FACTORY_REVISION to the tested Git SHA for the index. Use a launcher
 with v1 attempt evidence. The controller does not provide isolation itself.
 

@@ -1,7 +1,7 @@
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
-  accessSync, constants, lstatSync, mkdirSync, readFileSync, readlinkSync, realpathSync, statSync, writeFileSync,
+  accessSync, constants, lstatSync, mkdirSync, readFileSync, readlinkSync, realpathSync, renameSync, statSync, writeFileSync,
 } from "node:fs";
 import { dirname, isAbsolute, join } from "node:path";
 import { isWithin } from "../../scb-analysis/paths.ts";
@@ -63,6 +63,12 @@ export function isCompletedFixtureEvaluation(value: unknown, target: Target): bo
 
 export function writeJson(path: string, value: unknown, flag: "w" | "wx" = "wx"): void {
   writeFileSync(path, `${JSON.stringify(value, null, 2)}\n`, { flag, mode: 0o600 });
+}
+
+export function replaceJson(path: string, value: unknown): void {
+  const pending = path + ".pending";
+  writeJson(pending, value);
+  renameSync(pending, path);
 }
 
 function readJson(path: string): unknown {

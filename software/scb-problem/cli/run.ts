@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { mkdirSync, mkdtempSync, readdirSync, renameSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync } from "node:fs";
 import { basename, isAbsolute, join } from "node:path";
 import { directoryLocation, InvalidDirectoryPath, isWithin } from "../../scb-analysis/paths.ts";
 import { assemblyLineDirectory, readAssemblyLine } from "./preflight.ts";
@@ -10,10 +10,10 @@ import {
 } from "./launcher-limits.ts";
 import {
   controlledEvidence, evaluateFixture, LauncherDeadlineError, launchTask, rejectDeclaredAssets,
-  stageSubmission, trustedExecutable, writeJson,
+  replaceJson, stageSubmission, trustedExecutable, writeJson,
 } from "./run-handoffs.ts";
 import { evaluate, evaluatorRevision, requireOfflineGrader } from "./evaluate.ts";
-import { archiveSubmission, gradeIsolated, recordFabroRelease, retainAttempt } from "./isolated-grade.ts";
+import { archiveSubmission, beginCheckpoint, gradeIsolated, recordFabroRelease, stageAttempt } from "./isolated-grade.ts";
 import { sourceDigest } from "./source-tree.ts";
 import { allowedMs, InvalidTimeSetting, beginStage, deviation, endStage, resolveTimeSettings, stageWindow, type Stage, type Timing } from "./experiment-time.ts";
 
@@ -146,9 +146,7 @@ export async function runOffline(request: RunRequest, mode: RunMode): Promise<Re
     const update = (finished = false) => {
       if (finished || !settings) index.elapsedMs = elapsed();
       if (settings && index.elapsedMs !== null) index.deviationMs = deviation(index.elapsedMs, settings.targets.run);
-      const pending = indexPath + ".pending";
-      writeJson(pending, index);
-      renameSync(pending, indexPath);
+      replaceJson(indexPath, index);
     };
 
     let grading: ReturnType<typeof selectGrader>;
@@ -196,6 +194,8 @@ export async function runOffline(request: RunRequest, mode: RunMode): Promise<Re
       try {
         if (settings) stageWindow(settings, "implementation", elapsed());
         const task = plan.statement(checkpoint);
+        const measurement = grading.kind === "isolated" ? beginCheckpoint(output, checkpoint, task.original) : null;
+        if (measurement) row.evidence = `${checkpoint}/`;
         const attempt = mkdtempSync(join(attempts, `${checkpoint}-`));
         const attemptId = basename(attempt);
         row.attemptIds.push(attemptId);
@@ -203,7 +203,9 @@ export async function runOffline(request: RunRequest, mode: RunMode): Promise<Re
         stage = "implementation";
         if (settings) index.reason = `${checkpoint}: preparing implementation handoff; no dispatch recorded.`;
         update();
-        const result = await launchTask(launcher, attempt, attemptId, task, plan.assets, startingSource, () => {
+        let retainAttempt: (() => void) | undefined;
+        const result = await launchTask(launcher, attempt, attemptId, task.resolved, plan.assets, startingSource, () => {
+          if (measurement) retainAttempt = stageAttempt(attempt, attemptId);
           const window = begin("implementation");
           if (window) update();
           return window ?? { controllerMs: timeoutMs, deadline: Infinity };
@@ -215,7 +217,8 @@ export async function runOffline(request: RunRequest, mode: RunMode): Promise<Re
         }
         if (grading.kind === "isolated") {
           stage = "attempt retention";
-          retainAttempt(attempt, attemptId);
+          if (!retainAttempt) throw new Error("No staged attempt record.");
+          retainAttempt();
           if (fabroLab) {
             stage = "doer disposal unconfirmed; reconcile the attempt before retrying";
             recordFabroRelease(result.evidence, disposed, "doer");
@@ -245,8 +248,10 @@ export async function runOffline(request: RunRequest, mode: RunMode): Promise<Re
           const submittedDigest = sourceDigest(result.snapshot);
           rejectDeclaredAssets(result.snapshot, assetPaths);
           stage = lineFailure ? "diagnostic grading" : "pinned offline evaluation";
-          mkdirSync(join(output, checkpoint), { mode: 0o700 });
-          row.evidence = `${checkpoint}/`;
+          if (!measurement) {
+            mkdirSync(join(output, checkpoint), { mode: 0o700 });
+            row.evidence = `${checkpoint}/`;
+          }
           const number = parseCheckpointNumber(checkpoint.slice("checkpoint_".length));
           if (number === null) throw new Error(`Invalid catalog checkpoint: ${checkpoint}`);
           const evaluation = {
@@ -258,7 +263,9 @@ export async function runOffline(request: RunRequest, mode: RunMode): Promise<Re
           row.evaluation = window ? null : "failed";
           if (grading.kind === "isolated") {
             update();
-            gradeIsolated(grading.executable, evaluation, output, submittedDigest, fabroLab ? disposed : undefined, window);
+            if (!measurement || !window) throw new Error("No staged checkpoint record or grading window.");
+            gradeIsolated(grading.executable, evaluation, output, submittedDigest, fabroLab ? disposed : undefined,
+              { ...measurement, attemptId, window });
             finish("grading");
           } else {
             const grade = evaluate(evaluation);

@@ -1,16 +1,16 @@
 import { execFileSync, spawnSync } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
-import { readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { isAbsolute, join, relative } from "node:path";
 import { compatibleScorer, qualityMetrics } from "../../scb-analysis/quality.ts";
 import { evaluatorRevision, validateVerdict } from "./evaluate.ts";
-import { inputDigest, realArtifact, verifyAttemptEvidence } from "./implementation-evidence.ts";
+import { inputDigest, realArtifact, verifyAttemptEvidence, type StagedInputs } from "./implementation-evidence.ts";
 import { parseLineResult } from "./implementation-result.ts";
 import { catalogRevision } from "./problems.ts";
 import { sourceDigest } from "./source-tree.ts";
 import { allowedMs, GradeDeadline, type Window } from "./experiment-time.ts";
 import type { WorkRequest } from "./request.ts";
-import { trustedExecutable, verifyExecutable, writeJson } from "./run-handoffs.ts";
+import { replaceJson, trustedExecutable, verifyExecutable, writeJson } from "./run-handoffs.ts";
 
 function readObject(path: string) {
   const data: unknown = JSON.parse(readFileSync(path, "utf8"));
@@ -32,16 +32,53 @@ export function recordFabroRelease(evidence: string, workers: Set<string>, role:
   workers.add(id);
 }
 
-export function retainAttempt(root: string, id: string) {
+export function beginCheckpoint(run: string, checkpoint: string, statement: Buffer) {
+  const directory = join(run, checkpoint);
+  mkdirSync(directory, { mode: 0o700 });
+  const originalStatement = "statement.md";
+  writeFileSync(join(directory, originalStatement), statement, { flag: "wx", mode: 0o600 });
+  writeJson(join(directory, "measurement.json"), { checkpoint, originalStatement, graderAttempts: [], quality: null });
+  return { originalStatement };
+}
+
+const inputs = { requirements: "input/task.md", assets: "input/assets/" };
+const startingFiles = "input/source/";
+
+function suppliedInputs(root: string): StagedInputs {
+  return {
+    requirements: inputDigest(realArtifact(root, inputs.requirements, "file")),
+    assets: inputDigest(realArtifact(root, inputs.assets.slice(0, -1), "directory")),
+    startingFiles: inputDigest(realArtifact(root, startingFiles.slice(0, -1), "directory")),
+    emptyStart: false,
+  };
+}
+
+export function stageAttempt(root: string, id: string) {
+  const expected = suppliedInputs(root);
+  const file = join(root, "attempt.json");
+  writeJson(file, {
+    attemptId: id, runId: null, inputs, startingFiles, snapshot: null, outcome: null,
+    configuration: null, execution: null, nativeEvidence: null, elapsedMs: null, chargeUsd: null,
+    requested: null, observed: null, billingBasis: null, tokens: null,
+  });
+  const draft = inputDigest(file);
+  return () => {
+    if (inputDigest(realArtifact(root, "attempt.json", "file")) !== draft) {
+      throw new Error("The provisional attempt record changed.");
+    }
+    retainAttempt(root, id, expected);
+  };
+}
+
+function retainAttempt(root: string, id: string, expected: StagedInputs) {
   const report = parseLineResult(readObject(realArtifact(root, "result.json", "file")), id);
   if (report.kind !== "reported") throw new Error(report.reason);
   const result = report.result;
-  verifyAttemptEvidence(root, id, result, {
-    requirements: inputDigest(join(root, "input/task.md")),
-    assets: inputDigest(join(root, "input/assets")),
-    startingFiles: inputDigest(join(root, "input/source")),
-    emptyStart: false,
-  }, [], result.snapshot);
+  const observed = suppliedInputs(root);
+  for (const key of ["requirements", "assets", "startingFiles"] as const) {
+    if (observed[key] !== expected[key]) throw new Error("Changed supplied input: " + key);
+  }
+  verifyAttemptEvidence(root, id, result, expected, [], result.snapshot);
   const record = readObject(join(root, result.evidence, "attempt.json"));
   const native = record.nativeEvidence as { harness: string; path: string };
   const execution = typeof record.execution === "string" ? join(result.evidence, record.execution) : null;
@@ -49,10 +86,8 @@ export function retainAttempt(root: string, id: string) {
     if (isAbsolute(execution) || execution.split("/").includes("..")) throw new Error("Execution link escapes the attempt.");
     realArtifact(root, execution, "file");
   }
-  writeJson(join(root, "attempt.json"), {
-    ...record,
-    inputs: { requirements: "input/task.md", assets: "input/assets/" },
-    startingFiles: "input/source/",
+  replaceJson(join(root, "attempt.json"), {
+    ...record, inputs, startingFiles,
     snapshot: result.snapshot,
     configuration: join(result.evidence, String(record.configuration)),
     execution,
@@ -110,21 +145,32 @@ export function invokeGrader(
 
 export function gradeIsolated(
   executable: ReturnType<typeof trustedExecutable>, request: Evaluation, runRoot: string,
-  submittedDigest: string, disposed?: Set<string>, window?: Dispatch,
+  submittedDigest: string, disposed?: Set<string>,
+  measurement?: { originalStatement: string; attemptId: string; window: Dispatch },
 ) {
   const file = join(request.output, "../measurement.json");
   const checkpoint = "checkpoint_" + request.checkpoint;
-  const attempt = { runId: randomUUID(), tokens: null, chargeUsd: null };
+  const submittedSource = measurement ? {
+    attemptId: measurement.attemptId, path: relative(runRoot, request.source), sourceDigest: submittedDigest,
+  } : undefined;
+  const attempt = { runId: randomUUID(), tokens: null, chargeUsd: null, submittedSource };
   const start = performance.now();
   function record(status: "started" | "failed" | "completed", quality: Record<string, unknown> | null) {
     const elapsedMs = status === "started" ? null : Math.round(performance.now() - start);
-    writeJson(file, { checkpoint, graderAttempts: [{ ...attempt, status, elapsedMs }], quality },
-      status === "started" ? "wx" : "w");
+    const next = {
+      checkpoint, originalStatement: measurement?.originalStatement,
+      graderAttempts: [{ ...attempt, status, elapsedMs }], quality,
+    };
+    if (!measurement && status === "started") writeJson(file, next);
+    else replaceJson(file, next);
   }
   record("started", null);
   try {
-    const { scorer, quality } = invokeGrader(executable, request, runRoot, window);
+    const { scorer, quality } = invokeGrader(executable, request, runRoot, measurement?.window);
     if (disposed) recordFabroRelease(request.output, disposed, "grader");
+    if (sourceDigest(request.source) !== submittedDigest) {
+      throw new Error("The submitted snapshot changed during grading.");
+    }
     if (sourceDigest(join(request.output, "source")) !== submittedDigest) {
       throw new Error("The retained graded source does not match the submitted snapshot.");
     }

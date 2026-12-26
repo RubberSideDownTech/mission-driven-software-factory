@@ -258,16 +258,18 @@ export function readRunPlan(catalogPath: string | undefined, problem: ProblemId,
     repo,
     checkpoints: checkpointOrder(declarations, checkpoints),
     assets: readAssets(repo, tree, assetPaths(config.static_assets), deadline),
-    statement(checkpoint: string): string {
+    statement(checkpoint: string) {
       const path = `${checkpoint}.md`;
       const entry = git(repo, ["ls-tree", "-z", "--full-tree", tree, "--", path], undefined, deadline);
       const blob = /^100(?:644|755) blob ([a-f0-9]{40})\t[^\0]+\0$/.exec(entry);
       if (!blob) throw new Error(`Missing or invalid pinned statement: ${path}.`);
-      return git(repo, ["cat-file", "blob", blob[1]], undefined, deadline).replace(/%%%ENTRYPOINT:([^%]+)%%%/g, (_, name: string) => {
+      const original = gitBytes(repo, ["cat-file", "blob", blob[1]], undefined, deadline);
+      const resolved = original.toString("utf8").replace(/%%%ENTRYPOINT:([^%]+)%%%/g, (_, name: string) => {
         if (name === "entry_file") return entryFile;
         if (name === "entry_command") return `uv run ${entryFile}`;
         throw new Error(`Unknown entrypoint placeholder: ${name}.`);
       });
+      return { original, resolved };
     },
   } as const;
 }
