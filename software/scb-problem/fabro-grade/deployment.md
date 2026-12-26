@@ -1,5 +1,7 @@
 # Commissioning cfgpipe with Fabro
 
+**If a run stops, [follow the interruption procedure](interruption.md) before doing anything else.**
+
 Use the **devcontainer terminal command** `scb` after rebuilding. It selects a trusted Fabro grader automatically. The repo entry point outside this deployment still requires explicit configuration. No Daytona SDK, separate API key, custom Daytona image, or local execution of submissions is required.
 
 ## Operator prerequisites
