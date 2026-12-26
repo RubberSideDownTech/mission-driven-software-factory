@@ -2,7 +2,7 @@
 
 **Design proposal · no deployment yet.** Deploy an empty, private installation. Then add the Software Factory as its first mission, through the same operation that will add other missions. The first change we build inside it should improve the factory’s development copy without changing the system running the experiment.
 
-**Start here as an implementer:** read the [two capability contracts](capabilities_spec.md), then [Deploy AC-1](../../stories/deploy-private-factory-fd425312-a8f9-4600-8fe8-dd4175eb0272.md#ac-1). Confirm agreement before coding. The first deliverable is a useful plan from the repository’s Pi CLI agent, not a server, a new CLI or a provider selection exercise.
+**Start here as an implementer:** read the [capability contracts](capabilities_spec.md), then [Deploy AC-1](../../stories/deploy-private-factory-fd425312-a8f9-4600-8fe8-dd4175eb0272.md#ac-1). Confirm agreement before coding. The first deliverable is a useful plan from the repository’s Pi CLI agent, not a server, a new CLI or a provider selection exercise.
 
 ## Who uses the factory? · C4 context
 
@@ -73,6 +73,12 @@ The [bootstrap decision](../../decisions/0013-bootstrap-outside-the-installation
 
 The operator establishes the first trusted executor and private approval path **outside** the agent’s account. Before any live run demonstrate that neither checkout code nor the running factory can use its identity, change its policy, read its state or impersonate the approver. Establish a separate way to revoke access. The executor technology and recovery procedure are open. If those prerequisites are absent, stop at planning.
 
+## Updating an installation
+
+**Proposed third capability.** Deploy establishes an installation. Add enrolls a mission. [Update](capabilities_spec.md#update-a-factory-installation) moves the same installation between [factory releases](../../domain/glossary.md#core-loops--architecture). Keep the last verified release and attempt history outside Roam from the first deployment. In particular, an approved deployment of A is not permission to replace B with A later. Check that at the protected executor, not just in newer Pi instructions.
+
+The first exercise could keep Roam fixed and change one factory behavior. A later runtime or plugin change may migrate stored data. [Roam 1.11.0 backup rules](https://github.com/earendil-works/pi/blob/v1.11.0/apps/roam/plugins/backup/README.md) describe a backup that follows those changes, not an automatic pre-migration restore point. Before attempting such a transition, demonstrate restoration of an independent pre-change copy with the compatible release and external effects blocked. Reinstalling an older executable is not data recovery.
+
 ## Build in this order
 
 | Next decision | Evidence to get | What changes the path |
@@ -81,6 +87,7 @@ The operator establishes the first trusted executor and private approval path **
 | Can we safely apply a reviewed plan? | Choose one infrastructure engine and protected execution path. Test altered inputs, simultaneous requests, lost acknowledgments and revoked approval with fixtures first. | No independently enforced limits or durable reconciliation: no paid run. |
 | Can we use an empty controller? | Separately authorize a bounded live trial. Test origin denial, two devices, restart and repeat deployment. Measure peak memory and full cost. | Private entry, availability or identity fails: repair before workers. |
 | Can we add the factory once? | Try one isolated worker with a harmless factory change. Compare Daytona with a native integration only if enrollment or containment blocks progress. | Missing developer capability or excess authority: stop and test the smallest alternative. |
+| Can we update the factory we control? | With the Software Factory enrolled, compare a verified release change, a lost acknowledgment and a stale deployment request. | If the active version, preserved work or effective access is uncertain, keep work paused. |
 | Can we safely share? | Add two synthetic missions, check all six directions, overrun containment, revocation and preservation on rerun. | No real client until custody, scoped access, offboarding, backup and recovery have been exercised and authorized. |
 
 ### Agent handoff

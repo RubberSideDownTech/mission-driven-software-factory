@@ -40,6 +40,17 @@ Use the repository’s existing Pi interface. Keep the calculation testable apar
 | Can one mission exhaust another’s allowance? | [Add 6](../../stories/add-mission-workspace-3f864865-2ba0-4f94-9a0f-42670ec7fc56.md#ac-6) | Refuse the excess request while other missions complete their work. |
 | Can I repeat it and trust the result? | [Add 7](../../stories/add-mission-workspace-3f864865-2ba0-4f94-9a0f-42670ec7fc56.md#ac-7) · [8](../../stories/add-mission-workspace-3f864865-2ba0-4f94-9a0f-42670ec7fc56.md#ac-8) | Match the existing workspace and worker before resuming. A conflicting binding stops the addition; a successful login is not proof of useful work. |
 
+## Update a factory installation
+
+**Proposed boundary:** From an observed installation and a specific target release to a verified transition or an explicit stop. Neither adding a workspace nor deploying a client application is part of an update. The [scope of the first runtime change](../../stories/update-factory-75d274f6-9076-46d5-a895-831e6772bcbe.md#ac-1) is open.
+
+| Operator decision | Selected promises | Distinguishing example |
+|---|---|---|
+| What would change? | [Update 1](../../stories/update-factory-75d274f6-9076-46d5-a895-831e6772bcbe.md#ac-1) | The repo says B but the installation still runs A. Report both. |
+| Is the switch safe and authorized? | [Update 2](../../stories/update-factory-75d274f6-9076-46d5-a895-831e6772bcbe.md#ac-2) · [3](../../stories/update-factory-75d274f6-9076-46d5-a895-831e6772bcbe.md#ac-3) | An active assignment that cannot pause safely blocks the switch even with approval. |
+| Can work resume? | [Update 4](../../stories/update-factory-75d274f6-9076-46d5-a895-831e6772bcbe.md#ac-4) · [5](../../stories/update-factory-75d274f6-9076-46d5-a895-831e6772bcbe.md#ac-5) | A changed status report with a newly accessible controller shell is not success. |
+| What if the switch was interrupted or repeated? | [Update 6](../../stories/update-factory-75d274f6-9076-46d5-a895-831e6772bcbe.md#ac-6) · [7](../../stories/update-factory-75d274f6-9076-46d5-a895-831e6772bcbe.md#ac-7) | A timeout is not proof that A is still installed. After B is verified, an old A checkout cannot undo it. |
+
 ## Handoff across the authority boundary
 
 Treat these as proposed design checks for the later execution slice. Agree on cases that change a verdict before implementing them. Do not use a conversational “yes” as a credential.
