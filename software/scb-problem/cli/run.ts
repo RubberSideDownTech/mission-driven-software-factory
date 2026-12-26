@@ -103,10 +103,10 @@ export async function runOffline(request: RunRequest, mode: RunMode): Promise<Re
     const plan = readRunPlan(process.env.SCBENCH_PROBLEMS_PATH, request.problem, deadline);
     if (!plan.ok) return { code: 2, text: `scb run: ${plan.reason}` };
     const output = outputLocation(request.output, plan.repo);
-    allowedMs(deadline, 30_000);
-    const grading = selectGrader(mode, deadline);
+    const local = settings ? null : selectGrader(mode, deadline);
     const assetPaths = plan.assets.map(({ path }) => path);
-    const launcher = trustedExecutable(join(assemblyLineDirectory, line.launcher), assemblyLineDirectory);
+    const selectLauncher = () => trustedExecutable(join(assemblyLineDirectory, line.launcher), assemblyLineDirectory);
+    const localLauncher = settings ? null : selectLauncher();
     const timeoutMs = settings
       ? (settings.limits.implementation.seconds + settings.limits.implementationOverhead.seconds) * 1000
       : launcherDeadlineMs(mode);
@@ -124,21 +124,21 @@ export async function runOffline(request: RunRequest, mode: RunMode): Promise<Re
     }));
     const index = {
       version: 1,
-      evidenceKind: grading.kind === "fixture" ? controlledEvidence : "pinned-offline",
+      evidenceKind: mode === "fixture" ? controlledEvidence : "pinned-offline",
       runId: randomUUID(),
       revision: catalogRevision,
-      factoryRevision: grading.kind === "isolated" ? process.env.SCB_FACTORY_REVISION ?? null : null,
+      factoryRevision: mode === "isolated" ? process.env.SCB_FACTORY_REVISION ?? null : null,
       elapsedMs: null as number | null,
       ...(settings ? { settings, deviationMs: null as number | null } : {}),
-      evaluatorRevision: grading.kind === "fixture" ? null : evaluatorRevision,
+      evaluatorRevision: mode === "fixture" ? null : evaluatorRevision,
       problem: request.problem,
       assemblyLine: request.line,
-      launcherSha256: launcher.sha256,
+      launcherSha256: localLauncher?.sha256 ?? null,
       launcherDeadlineMs: timeoutMs,
       launcherDisposalCeilingMs,
       checkpoints: plan.checkpoints,
       status: "stopped" as "stopped" | "complete",
-      reason: "Run has not completed." as string | null,
+      reason: (settings ? "Deployment checks not completed." : "Run has not completed.") as string | null,
       results,
     };
     writeJson(indexPath, index);
@@ -150,6 +150,20 @@ export async function runOffline(request: RunRequest, mode: RunMode): Promise<Re
       writeJson(pending, index);
       renameSync(pending, indexPath);
     };
+
+    let grading: ReturnType<typeof selectGrader>;
+    let launcher: ReturnType<typeof selectLauncher>;
+    try {
+      allowedMs(deadline, 30_000);
+      launcher = localLauncher ?? selectLauncher();
+      index.launcherSha256 = launcher.sha256;
+      grading = local ?? selectGrader(mode, deadline);
+    } catch (error) {
+      const reason = deadline - performance.now() < 1 ? "Run hard limit reached" : describe(error);
+      index.reason = "Deployment checks: " + reason;
+      update(true);
+      return { code: 1, text: `scb run: stopped during ${index.reason}. Evidence: ${indexPath}` };
+    }
 
     const disposed = new Set<string>();
     const fabroLab = process.env.SCB_FABRO_DISPOSE === "1";

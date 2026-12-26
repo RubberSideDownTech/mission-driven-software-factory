@@ -1,5 +1,5 @@
 const assert = require("node:assert/strict");
-const { appendFileSync, closeSync, existsSync, openSync, readFileSync, writeFileSync } = require("node:fs");
+const { appendFileSync, closeSync, cpSync, existsSync, mkdirSync, openSync, readFileSync, writeFileSync } = require("node:fs");
 const { spawnSync } = require("node:child_process");
 const { join } = require("node:path");
 const { Given, When, Then } = require("@cucumber/cucumber");
@@ -270,4 +270,67 @@ Then("the lab retains the {string} deadline during {string} grading without a ve
   const reason = purpose === "normal" ? index.reason : first.secondaryFailure.reason;
   assert.ok(reason.includes("Grader " + phase + " deadline reached"), reason);
   if (purpose === "diagnostic") assert.match(index.reason, /timed_out: fixture line timeout/);
+});
+
+Given("the offline package checksum stalls under a two second run limit", function () {
+  const problem = join(this.ac3Root, "software/scb-problem");
+  cpSync(join(__dirname, "../../fabro-grade"), join(problem, "fabro-grade"), { recursive: true });
+  cpSync(join(__dirname, "../../../available-assembly-lines/plain-doer"),
+    join(problem, "../available-assembly-lines/plain-doer"), { recursive: true });
+  const runtime = join(this.ac3Root, "runtime");
+  mkdirSync(runtime);
+  writeFileSync(join(runtime, "grade.tar.xz"), "synthetic");
+  writeFileSync(join(runtime, "grade.sha256"), "0".repeat(64));
+  writeFileSync(join(runtime, "grade.kib"), "1");
+  writeFileSync(join(this.ac3Root, "bin/sha256sum"), "#!/bin/sh\ntouch \"$TMPDIR/checking\"\nexec sleep 10\n", { mode: 0o700 });
+  Object.assign(this.ac3Env, {
+    SCB_RUN_LIMIT_SECONDS: "2", SCB_ISOLATED_GRADER: join(problem, "fabro-grade/grade.ts"),
+    SCB_FABRO_RUNTIME: runtime,
+  });
+});
+
+Then("the lab retains the frozen settings and unstarted plan with a deployment deadline", function () {
+  assert.equal(this.ac6Result.status, 1);
+  assert.match(this.ac6Result.stderr, /Deployment checks: .*limit reached.*problem-run.json/);
+  assert.ok(existsSync(join(this.ac3Root, "checking")));
+  const index = plan(this);
+  assert.match(index.reason, /hard limit reached/);
+  assert.equal(index.settings.limits.run.seconds, 2);
+  assert.equal(index.status, "stopped");
+  assert.equal(index.results.length, 3);
+  assert.ok(index.results.every(row => row.implementation === "not_started" && row.evaluation === "not_started"));
+  assert.equal(readFileSync(join(this.ac3Fixtures, "events"), "utf8"), "");
+});
+
+Given("the operator requires disposal but the {string} release is unconfirmed", function (role) {
+  this.ac3Env.SCB_FABRO_DISPOSE = "1";
+  if (role === "grader after a normal evaluation") {
+    completeLine.call(this);
+    appendFileSync(line(this), `
+writeFileSync(join(directory, "output/evidence/fabro.json"), JSON.stringify({runId: "synthetic"}));
+writeFileSync(join(directory, "output/evidence/fabro-release.json"), JSON.stringify({
+  runId: "synthetic", sandboxId: "worker", removed: true, status: "succeeded",
+}));
+`);
+  }
+});
+
+Then("the lab stops at the {string} release without selecting a grade or starting more work", function (role) {
+  const index = plan(this);
+  const row = index.results[0];
+  assert.equal(this.ac6Result.status, 1);
+  assert.equal(index.status, "stopped");
+  assert.equal(row.verdict, null);
+  const roles = readFileSync(join(this.ac3Fixtures, "events"), "utf8").trim().split("\n").map(line => JSON.parse(line).role);
+  if (role === "timed out doer before diagnosis") {
+    assert.equal(row.implementation, "timed_out");
+    assert.match(row.secondaryFailure.stage, /doer disposal unconfirmed/);
+    assert.equal(row.evaluation, "not_started");
+    assert.deepEqual(roles, ["line"]);
+  } else {
+    assert.match(index.reason, /fabro-release.json/);
+    assert.equal(row.evaluation, "failed");
+    assert.ok(existsSync(join(trial(this), "checkpoint_1/grader/evaluation.json")));
+    assert.deepEqual(roles, ["line", "grader"]);
+  }
 });

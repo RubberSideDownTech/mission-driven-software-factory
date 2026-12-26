@@ -5,7 +5,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { graderLimits } from "../cli/experiment-time.ts";
 import { parseWorkRequest } from "../cli/request.ts";
-import { stage } from "./setup.ts";
+import { WorkerTimeout } from "../../available-assembly-lines/plain-doer/fabro-mcp.ts";
+import { failureCode, reconciliationMs } from "./grade.ts";
+import { checkRuntime, stage } from "./setup.ts";
 import { collectResult, restoreGrade, writeGrade } from "./result.ts";
 import { preparationMs, runEvaluation } from "./worker.ts";
 
@@ -69,4 +71,37 @@ test("AC-5: distinguish an enforced deadline from another SIGKILL after transpor
     }
   }
   expect((await runEvaluation(2, ["true"], tmpdir(), env)).exitCode).toBe(0);
+});
+
+test("AC-5: increasing evaluation time never prolongs a failed startup or transfer", () => {
+  for (const execution of [1, 420, 1800, 86400]) {
+    for (const [overhead, expected] of [[550000, 30000], [5000, 5000], [0, 0]]) {
+      expect(reconciliationMs(execution * 1000 + overhead, execution, false)).toBe(expected);
+    }
+  }
+});
+
+test("AC-6: convert an observed checksum or MCP deadline, not every setup failure", () => {
+  const root = mkdtempSync(join(tmpdir(), "grade-start-"));
+  const original = process.env.PATH;
+  try {
+    writeFileSync(join(root, "grade.tar.xz"), "synthetic");
+    writeFileSync(join(root, "grade.sha256"), "0".repeat(64));
+    writeFileSync(join(root, "grade.kib"), "1");
+    process.env.PATH = root;
+    for (const [action, expected] of [["exec /bin/sleep 5", 75], ["exit 9", 1]] as const) {
+      writeFileSync(join(root, "sha256sum"), "#!/bin/sh\n" + action + "\n", { mode: 0o700 });
+      let code = 0;
+      try {
+        checkRuntime(root, performance.now() + 200);
+      } catch (error) {
+        code = failureCode(error);
+      }
+      expect(code).toBe(expected);
+    }
+    expect(failureCode(new WorkerTimeout("MCP preparation"))).toBe(75);
+  } finally {
+    process.env.PATH = original;
+    rmSync(root, { recursive: true, force: true });
+  }
 });

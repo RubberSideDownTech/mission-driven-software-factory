@@ -4,7 +4,7 @@ import { promisify } from "node:util";
 import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createUnstartedRun, type CommandRecord } from "../../available-assembly-lines/plain-doer/fabro-mcp.ts";
+import { createUnstartedRun, WorkerTimeout, type CommandRecord } from "../../available-assembly-lines/plain-doer/fabro-mcp.ts";
 import { disposeRun } from "../../available-assembly-lines/plain-doer/disposal.ts";
 import { uploadGrade } from "./upload.ts";
 import { parseWorkRequest, type WorkRequest } from "../cli/request.ts";
@@ -34,6 +34,16 @@ export function verifySubmission(text: string, runId: string, workflow: string, 
       !empty(env.env) || env.lifecycle?.preserve !== false || env.lifecycle.stop_on_terminal !== true) {
     throw new Error("Fabro did not confirm a script-only, isolated Daytona grader");
   }
+}
+
+export function reconciliationMs(remaining: number, executionSeconds: number, uploaded: boolean) {
+  if (uploaded) return remaining;
+  return Math.max(0, Math.min(30_000, remaining - executionSeconds * 1000));
+}
+
+export function failureCode(error: unknown) {
+  if (error instanceof WorkerTimeout) return new GradeDeadline("startup").exitCode;
+  return error instanceof GradeDeadline ? error.exitCode : 1;
 }
 
 async function run(work: string, request: Extract<WorkRequest, { command: "evaluate" }>) {
@@ -77,6 +87,7 @@ async function run(work: string, request: Extract<WorkRequest, { command: "evalu
     throw new GradeDeadline("startup");
   }
   let report: Buffer;
+  let uploaded = false;
   let waited = false;
   let confirmed = false;
   try {
@@ -106,6 +117,7 @@ async function run(work: string, request: Extract<WorkRequest, { command: "evalu
         }
       }
     }, index => record("retry-chunk-" + index));
+    uploaded = true;
     record("uploaded");
     const waitMs = remaining() - (limits.selected ? 30_000 : 0);
     if (waitMs < 1000) throw new GradeDeadline("workflow wait");
@@ -122,8 +134,9 @@ async function run(work: string, request: Extract<WorkRequest, { command: "evalu
     if (error instanceof GradeDeadline) record(error.message);
     throw error;
   } finally {
-    if (!waited && remaining() > 1000) {
-      spawnSync("fabro", ["wait", runId], { cwd: work, env, stdio: "ignore", timeout: remaining(), killSignal: "SIGKILL" });
+    const reconcile = reconciliationMs(remaining(), limits.execution, uploaded);
+    if (!waited && reconcile > 1000) {
+      spawnSync("fabro", ["wait", runId], { cwd: work, env, stdio: "ignore", timeout: reconcile, killSignal: "SIGKILL" });
     }
     try {
       const proof = disposeRun(runId, "scb-grader", request.output, work, env);
@@ -149,7 +162,7 @@ if (import.meta.main) {
       await run(work, parsed.request);
     } catch (error) {
       console.error(error instanceof Error ? error.message : "Fabro grading failed");
-      process.exitCode = error instanceof GradeDeadline ? error.exitCode : 1;
+      process.exitCode = failureCode(error);
     } finally {
       rmSync(work, { recursive: true, force: true });
     }

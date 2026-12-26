@@ -84,3 +84,19 @@ Feature: Distinguish SCB targets from limits (set-scb-experiment-limits c9cb5a9b
       | evaluation and scoring | normal     |
       | evaluation and scoring | diagnostic |
       | collection             | normal     |
+
+  Scenario: The deployment check consumes the remaining time after planning (AC-2, AC-5, AC-6)
+    Given the offline package checksum stalls under a two second run limit
+    When the operator runs the isolated whole-problem fixture
+    Then the lab retains the frozen settings and unstarted plan with a deployment deadline
+
+  Scenario Outline: No target or spare time overrides an unconfirmed worker release (AC-5, Fabro AC-3)
+    Given the operator requires disposal but the "<role>" release is unconfirmed
+    When the operator runs the isolated whole-problem fixture
+    Then the lab stops at the "<role>" release without selecting a grade or starting more work
+    And no later checkpoint starts
+
+    Examples:
+      | role                              |
+      | timed out doer before diagnosis   |
+      | grader after a normal evaluation  |
