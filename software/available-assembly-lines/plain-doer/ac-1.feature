@@ -273,3 +273,25 @@ Feature: Accept a task without a benchmark (plain-doer story ace5ea3d-da9d-4c18-
     When the caller invokes the catalog launcher without arguments
     Then the launcher identifies the missing attempt directory
     And the launcher made no Fabro calls
+
+  @scb-limits-ac-5 @scb-limits-ac-7
+  Scenario: A two-hour doer limit applies only to the selected invocation (SCB limits c9cb5a9b, AC-5 and AC-7)
+    Given a private greeting-task request with starting files
+    And a controlled Fabro command that completes the workflow
+    When the caller chooses a two-hour doer limit and then launches a fresh independent attempt without settings
+    Then the registered workflows and retained limits show two hours and then five minutes
+    And each controller allows for the doer and final sealing
+
+  @scb-limits-ac-5
+  Scenario Outline: Refuse an invalid execution limit before calling Fabro (SCB limits c9cb5a9b, AC-5)
+    Given a private greeting-task request with starting files
+    And a controlled Fabro command that completes the workflow
+    When the caller chooses "<value>" as the doer execution seconds
+    Then the launcher reports the invalid execution limit without calling Fabro
+
+    Examples:
+      | value |
+      |       |
+      | 0     |
+      | 60s   |
+      | 86401 |

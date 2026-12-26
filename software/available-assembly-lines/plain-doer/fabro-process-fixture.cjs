@@ -10,6 +10,7 @@ const behavior = process.env.PLAIN_DOER_FIXTURE_BEHAVIOR;
 assert.equal(process.env.HOME, join(root, "home"));
 assert.equal(process.env.FABRO_SERVER, "http://127.0.0.1:0");
 assert.equal(process.env.OPENAI_API_KEY, undefined, "Fabro must not inherit the controller's OpenAI API key");
+assert.equal(process.env.PLAIN_DOER_EXECUTION_SECONDS, undefined);
 const provisioningFailed = behavior === "fails before a sandbox exists";
 const malformedBeforeUpload = behavior === "malformed inspection before uploading";
 const malformedAfterWait = behavior === "malformed inspection after a successful wait";
@@ -344,6 +345,7 @@ function inspectSubmittedRun() {
     run_spec: {
       run_id: runId,
       workflow_version_id: workflowVersion,
+      graph_source: behavior === "changes the doer timeout" ? "another graph" : fs.readFileSync(join(root, "launched.fabro"), "utf8"),
       target: { kind: "none" },
       settings: { run: effectiveRun },
     },
@@ -497,7 +499,7 @@ switch (action) {
     break;
   }
   case "wait": {
-    assert.deepEqual(args, ["--timeout", "450", runId]);
+    assert.deepEqual(args, ["--timeout", process.env.PLAIN_DOER_FIXTURE_WAIT ?? "450", runId]);
     if (evidenceCase) {
       const events = evidenceJournal();
       assert.equal(events[0].event, "attempt_started");

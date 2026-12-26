@@ -872,3 +872,53 @@ Then("the launcher identifies the missing attempt directory", function () {
   assert.equal(this.result.stdout, "");
   assert.deepEqual(readdirSync(this.root).sort(), ["catalog.json", "cli-fixture", "plain-doer"]);
 });
+
+When("the caller chooses a two-hour doer limit and then launches a fresh independent attempt without settings", { timeout: 70_000 }, function () {
+  this.limits = [];
+  for (const selected of [true, false]) {
+    const attempt = join(this.root, selected ? "long" : "independent");
+    cpSync(this.attempt, attempt, { recursive: true });
+    delete this.launchEnv.PLAIN_DOER_WAIT_SECONDS;
+    if (selected) {
+      this.launchEnv.PLAIN_DOER_EXECUTION_SECONDS = "7200";
+      this.launchEnv.PLAIN_DOER_FIXTURE_WAIT = "7560";
+    } else {
+      delete this.launchEnv.PLAIN_DOER_EXECUTION_SECONDS;
+      delete this.launchEnv.PLAIN_DOER_FIXTURE_WAIT;
+    }
+    const launched = launchTask(this, [attempt]);
+    assert.equal(launched.status, 0, launched.stderr);
+    const graph = join(this.fixture, "launched.fabro");
+    validate(graph, this.root);
+    const result = JSON.parse(read(join(attempt, "result.json")));
+    const { limits } = JSON.parse(read(join(attempt, result.evidence, "configuration.json")));
+    this.limits.push({ ...limits, graph: read(graph) });
+    for (const entry of readdirSync(this.fixture)) {
+      if (!["bin", "runtime-bin", "tmp", "home"].includes(entry)) rmSync(join(this.fixture, entry), { recursive: true });
+    }
+  }
+});
+
+Then("the registered workflows and retained limits show two hours and then five minutes", function () {
+  const [long, independent] = this.limits;
+  assert.match(long.graph, /doer \[shape=box, timeout="7200s"/);
+  assert.equal(long.executionSeconds, 7200);
+  assert.match(independent.graph, /doer \[shape=box, timeout="5m"/);
+  assert.equal(independent.executionSeconds, 300);
+});
+
+Then("each controller allows for the doer and final sealing", function () {
+  assert.deepEqual(this.limits.map(({ waitMs, fabroWaitSeconds }) => [waitMs, fabroWaitSeconds]),
+    [[7500000, 7560], [390000, 450]]);
+});
+
+When("the caller chooses {string} as the doer execution seconds", function (value) {
+  this.launchEnv.PLAIN_DOER_EXECUTION_SECONDS = value;
+  this.result = launchTask(this, [this.attempt]);
+});
+
+Then("the launcher reports the invalid execution limit without calling Fabro", function () {
+  assert.equal(this.result.status, 1);
+  assert.match(this.result.stderr, /PLAIN_DOER_EXECUTION_SECONDS must be an integer from 1 to 86400/);
+  assert.ok(!existsSync(join(this.fixture, "calls.jsonl")));
+});

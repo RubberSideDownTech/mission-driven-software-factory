@@ -144,7 +144,9 @@ function assertRejectedInspection(world, reason) {
 }
 
 Then("the launcher retains the run ID and a matching failure without starting the run or exposing the inspection", function () {
-  assertRejectedInspection(this, "Fabro did not confirm the submitted subscription configuration; verify subscription access and Fabro configuration");
+  assertRejectedInspection(this, this.launchEnv.PLAIN_DOER_FIXTURE_BEHAVIOR === "changes the doer timeout"
+    ? "Fabro did not confirm the staged workflow and time limits"
+    : "Fabro did not confirm the submitted subscription configuration; verify subscription access and Fabro configuration");
 });
 
 Then("the launcher reports incompatible isolation for the dedicated registration and retains the run ID without starting", function () {
