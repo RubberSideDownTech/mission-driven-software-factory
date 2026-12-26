@@ -18,6 +18,17 @@ export function checkRuntime(directory = process.env.SCB_FABRO_RUNTIME ?? "/opt"
   return { digest, size };
 }
 
+const scratchKiB = 1024 * 1024;
+
+export function installationKiB(archiveBytes: number, runtimeKiB: number) {
+  const archiveKiB = Math.ceil(archiveBytes / 1024);
+  const unpackTransfer = archiveKiB * 2;
+  const installRuntime = archiveKiB + runtimeKiB;
+  const required = Math.max(unpackTransfer, installRuntime) + scratchKiB;
+  if (!Number.isSafeInteger(required)) throw new Error("Invalid installation space requirement");
+  return required;
+}
+
 export function stage(work: string, request: Extract<WorkRequest, { command: "evaluate" }>, env: NodeJS.ProcessEnv,
   directory = process.env.SCB_FABRO_RUNTIME ?? "/opt") {
   const { digest, size } = checkRuntime(directory);
@@ -36,9 +47,9 @@ export function stage(work: string, request: Extract<WorkRequest, { command: "ev
   execFileSync("tar", ["-cf", archive, "-C", directory, "grade.tar.xz", "-C", work, "cli.tar", "request.json"],
     { env, timeout: 30000, stdio: "ignore" });
   const transfer = Transfer.fromArchive(archive);
-  const required = size + Math.ceil(statSync(archive).size / 512) + 1024 * 1024;
+  const required = installationKiB(statSync(archive).size, size);
   const script = readFileSync(join(import.meta.dir, "bootstrap.sh")).toString("base64");
-  const command = `bash -c "$(printf %s '${script}' | base64 -d)" -- ${transfer.remote} ${transfer.chunks} ${transfer.digest} ${digest} ${required}`;
+  const command = `bash -c "$(printf %s '${script}' | base64 -d)" -- ${transfer.remote} ${transfer.chunks} ${transfer.digest} ${digest} ${required} ${scratchKiB}`;
   const graph = `digraph ScbGrade {
   graph [goal="Install and run the offline SCB grader", on_failure="exit"]
   start [shape=Mdiamond]

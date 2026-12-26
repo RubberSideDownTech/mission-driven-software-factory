@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { validateDump, verifyRemoval } from "../../available-assembly-lines/plain-doer/disposal.ts";
 import { resultArtifacts } from "./result.ts";
 import { verifySubmission } from "./grade.ts";
-import { checkRuntime } from "./setup.ts";
+import { checkRuntime, installationKiB } from "./setup.ts";
 
 const environment = {
   id: "scb-grader", provider: "daytona", image: { docker: null },
@@ -60,6 +60,15 @@ test("AC-3: a retained worker is not removed just because the workflow succeeded
   } finally {
     rmSync(directory, { recursive: true, force: true });
   }
+});
+
+test("AC-2: reserve scratch beyond both installation peaks without counting a deleted archive", () => {
+  const scratch = 1024 * 1024;
+  expect(installationKiB(1025, 1)).toBe(4 + scratch);
+  expect(installationKiB(1025, 5)).toBe(7 + scratch);
+  expect(installationKiB(444_000_000, 1_530_000)).toBeLessThan(3_145_100);
+  expect(installationKiB(444_000_000, 1_700_000)).toBeGreaterThan(3_145_100);
+  expect(() => installationKiB(1, Number.MAX_SAFE_INTEGER)).toThrow(/space/);
 });
 
 test("AC-3: refuse corrupt startup media before creating a run", () => {

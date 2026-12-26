@@ -5,6 +5,9 @@ COPY offline/fetch /usr/local/bin/fetch-pin
 COPY offline/ /tmp/bootstrap/
 WORKDIR /opt/scb-lab
 RUN bash /tmp/bootstrap/provision
+USER 65534:65534
+RUN --network=none bash /tmp/bootstrap/verify-seed
+USER root
 RUN bash /tmp/bootstrap/seal
 
 FROM mcr.microsoft.com/devcontainers/base:noble

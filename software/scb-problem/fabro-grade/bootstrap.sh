@@ -5,9 +5,19 @@ count=$2
 bundle=$3
 runtime=$4
 required=$5
+scratch=$6
 test "$(uname -m)" = x86_64
 test "$(id -u)" = 0
-test "$(df -Pk /opt | awk 'END {print $4}')" -ge "$required"
+require_space() {
+  local free
+  free=$(df -Pk "$1" | awk 'END {print $4}')
+  if ! test "$free" -ge "$2"; then
+    echo "Insufficient space on $1: $free KiB free, $2 KiB required" >&2
+    exit 1
+  fi
+}
+require_space /opt "$required"
+require_space /tmp "$required"
 test ! -e /opt/scb-lab
 test ! -e /opt/scb-job
 for tool in unshare ip gcc setpriv tar xz sha256sum git timeout; do command -v "$tool" >/dev/null; done
@@ -27,6 +37,7 @@ tar -xf "$inbox/package.tar" -C "$inbox" --no-same-owner
 rm "$inbox/package.tar"
 printf '%s  %s\n' "$runtime" "$inbox/grade.tar.xz" | sha256sum -c -
 tar -xJpf "$inbox/grade.tar.xz" -C /opt --no-same-owner
+rm "$inbox/grade.tar.xz"
 chmod 644 /opt/scb-lab/scb/.git/index /opt/scb-lab/problems/.git/index
 mkdir -m 755 /opt/scb-job
 tar -xf "$inbox/cli.tar" -C /opt/scb-job --no-same-owner
@@ -35,6 +46,8 @@ chmod 755 /opt/scb-job/guard
 chmod -R a+rX /opt/scb-job
 ln -s /opt/scb-lab/node_modules /opt/scb-job/software/scb-problem/node_modules
 install -o 65534 -m 400 "$inbox/request.json" /opt/scb-job/request.json
+rm "$inbox/cli.tar" "$inbox/request.json"
+require_space /tmp "$scratch"
 result=$(mktemp -d /tmp/scb-result.XXXXXXXX)
 chown 65534:65534 "$result"
 (
