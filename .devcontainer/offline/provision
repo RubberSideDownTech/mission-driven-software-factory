@@ -45,15 +45,5 @@ test -f "$bindings/python.abi3.so"
 find "$bindings" -type f -name '*.so' ! -name python.abi3.so -delete
 ln -s "$(dirname "$(dirname "$(uv python find --managed-python 3.12.12)")")" python
 uv venv --python 3.12.12 check
-grep -v '^pyyaml==6.0.5$' "$inputs/versions" >constraints.txt
-export UV_CACHE_DIR="$base/seed"
-uv pip install --python check/bin/python -c constraints.txt scb-check==0.1.3
-packages=$(mktemp -d)
-uv pip install --python check/bin/python --target "$packages/tests" -c constraints.txt pytest pytest-json-ctrf pytest-json-report pytest-timeout jsonschema deepdiff tomli tomli-w watchdog requests
-uv pip install --python check/bin/python --target "$packages/yaml" pyyaml==6.0.5
-rm -rf "$packages"
-find seed -type l -lname "$base/seed/*" -exec sh -ec '
-  for link do
-    ln -srfT "$(readlink "$link")" "$link"
-  done' sh {} +
+bash "$inputs/prepare-seed"
 chmod -R a+rX "$base"

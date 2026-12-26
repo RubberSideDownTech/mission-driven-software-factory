@@ -3,11 +3,13 @@ import { buffer } from "node:stream/consumers";
 import { spawn, spawnSync } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
 import {
-  accessSync, appendFileSync, closeSync, constants, cpSync, existsSync, mkdirSync, mkdtempSync,
-  openSync, readFileSync, realpathSync, writeFileSync, writeSync,
+  accessSync, appendFileSync, closeSync, constants, cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync,
+  openSync, readdirSync, readFileSync, realpathSync, unlinkSync, writeFileSync, writeSync,
 } from "node:fs";
-import { delimiter, isAbsolute, join } from "node:path";
-import { guardReceipt, isMissingOptionalRequirements, isRequirementsAdd, readGuardReceipt } from "./uv-setup-policy.ts";
+import { delimiter, dirname, isAbsolute, join, resolve } from "node:path";
+import {
+  guardReceipt, isExistingProject, isMissingOptionalRequirements, isProjectInit, isRequirementsAdd, readGuardReceipt,
+} from "./uv-setup-policy.ts";
 
 type GuardConfig = {
   guard: string;
@@ -24,7 +26,9 @@ type AuditStart =
   | { id: string; event: "start"; phase: Exclude<Phase, "setup"> };
 type AuditEntry =
   | AuditStart
-  | { id: string; event: "checked"; status: number; setupException?: "missing-optional-requirements" };
+  | { id: string; event: "checked"; status: number; project?: string; explicitProject?: true; implicitProject?: true;
+      fixtureCount?: number;
+      setupException?: "missing-optional-requirements" | "existing-project" };
 
 const maxBuffer = 32 * 1024 * 1024;
 
@@ -73,26 +77,85 @@ exec ${[process.execPath, import.meta.path, "forward", configPath].map(shellWord
 `, { flag: "wx", mode: 0o700 });
 
   const originalPath = process.env.PATH ?? "/usr/bin:/bin";
-  const preflight = invokeGuard(guardCommand(config, configPath, [], {
-    PATH: originalPath,
-    GIT_CONFIG_NOSYSTEM: "1",
-    GIT_CONFIG_GLOBAL: "/dev/null",
-  }, work));
+  const guardEnv = { PATH: originalPath, GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: "/dev/null" };
+  const fixture = join(work, "guard-canaries", "writable");
+  mkdirSync(fixture);
+  const preflight = invokeGuard(guardCommand(config, configPath, [], guardEnv, work, [fixture]));
   if (preflight.receipt?.status !== 0) {
     throw new Error(`The offline uv write guard did not pass preflight: ${preflight.stderr.toString().trim()}`);
   }
   return {
     audit: config.audit,
     path: `${bin}${delimiter}${originalPath}`,
-    verify: () => verifyAudit(config.audit),
+    verify() {
+      const projects = verifyAudit(config.audit);
+      for (const project of projects) {
+        if (realpathSync(project) !== project) throw new Error("The guarded project moved");
+        const command = guardCommand(config, configPath, ["sync", "--check"], guardEnv, project);
+        const { receipt, stderr } = invokeGuard(command);
+        appendFileSync(config.audit, JSON.stringify({
+          event: "environment", project, status: receipt?.status ?? null,
+        }) + "\n");
+        if (receipt?.status !== 0) {
+          throw new Error(`Could not confirm offline project dependencies: ${stderr.toString().trim()}`);
+        }
+      }
+    },
   };
+}
+
+function staysInFixture(cwd: string, fixture: string, argument: string) {
+  if (isAbsolute(argument)) return false;
+  const parts = argument.split("/");
+  const lastParent = parts.lastIndexOf("..");
+  let current = cwd;
+  for (const part of parts.slice(0, lastParent + 1)) {
+    if (!part || part === ".") continue;
+    if (part === "..") {
+      if (current === fixture) return false;
+      current = dirname(current);
+    } else {
+      current = join(current, part);
+      if (!existsSync(current) || !lstatSync(current).isDirectory()) return false;
+    }
+  }
+  return true;
+}
+
+export function fixtureAccess(work: string, cwd: string, args: readonly string[]) {
+  const prefix = join(work, "pytest-of-");
+  const selected = new Set<string>();
+  let preserveCwd = false;
+  let cwdFixture: string | undefined;
+  for (const value of [cwd, ...args]) {
+    const argument = value.replace(/^--?[\w-]+=/, "");
+    const path = resolve(cwd, argument);
+    if (!path.startsWith(prefix)) continue;
+    if (argument.split("/").includes("..")) {
+      if (cwdFixture && staysInFixture(cwd, cwdFixture, argument)) continue;
+      throw new Error("Ambiguous pytest fixture path");
+    }
+    const [user, session, leaf] = path.slice(prefix.length).split("/");
+    if (!user || !/^pytest-[0-9]+$/.test(session) || !leaf || !/[0-9]$/.test(leaf)) continue;
+    const fixture = join(prefix + user, session, leaf);
+    if (!existsSync(fixture)) continue;
+    if (!lstatSync(fixture).isDirectory() || realpathSync(fixture) !== fixture) {
+      throw new Error("Invalid pytest fixture directory");
+    }
+    selected.add(fixture);
+    if (value === cwd) cwdFixture = fixture;
+    if (value === cwd || !isAbsolute(argument)) preserveCwd = true;
+  }
+  return { directories: [...selected], preserveCwd };
 }
 
 function guardCommand(
   config: GuardConfig, configPath: string, args: string[], env: NodeJS.ProcessEnv, cwd: string,
+  fixtures: readonly string[] = [],
 ) {
   const command = [
-    config.scratch, process.execPath, import.meta.path, "inside", configPath, ...args,
+    config.scratch, ...fixtures.flatMap(path => ["--fixture", path]),
+    process.execPath, import.meta.path, "inside", configPath, ...args,
   ];
   return {
     file: config.guard, command, cwd,
@@ -129,22 +192,122 @@ function phaseFor(args: readonly string[]): Phase {
   throw new Error(`Unexpected uv operation from the pinned evaluator: ${args[0] ?? "(none)"}`);
 }
 
-function projectDirectory(config: GuardConfig, configPath: string, parentCwd: string, operation: string): string {
-  const key = createHash("sha256").update(parentCwd).digest("hex");
+export function confirmRequirements(audit: string, project: string) {
+  const adds = new Set<string>();
+  for (const line of readFileSync(audit, "utf8").split("\n").filter(Boolean)) {
+    const entry = JSON.parse(line) as AuditEntry;
+    if (entry.event === "start" && entry.phase === "setup" && isRequirementsAdd(entry.args)) {
+      adds.add(entry.id);
+    } else if (entry.event === "checked" && adds.delete(entry.id)
+      && entry.status === 0 && entry.project === project && !entry.setupException) {
+      return;
+    }
+  }
+  throw new Error("No confirmed requirements installation for the selected project");
+}
+
+function projectKey(cwd: string) {
+  return createHash("sha256").update(cwd).digest("hex");
+}
+
+function projectSelections(configPath: string) {
+  return join(dirname(configPath), "uv-current-projects");
+}
+
+function implicitProject(config: GuardConfig, configPath: string, cwd: string, requireSetup: boolean) {
+  const current = projectSelections(configPath);
+  const key = projectKey(cwd);
+  const keys = readdirSync(current);
+  const selected = keys.includes(key) ? key : keys.length === 1 ? keys[0] : undefined;
+  if (!selected) throw new Error("Cannot identify a unique guarded project for this launch");
+  const project = readFileSync(join(current, selected), "utf8");
+  if (requireSetup) confirmRequirements(config.audit, project);
+  return project;
+}
+
+function projectDirectory(config: GuardConfig, configPath: string, parentCwd: string, operation: string,
+  requireSetup = false): string {
+  const key = projectKey(parentCwd);
   const projects = join(config.scratch, "projects");
-  const selection = join(configPath, "..", "uv-current-projects", key);
+  const selection = join(projectSelections(configPath), key);
   if (operation === "init") {
     const freshProject = join(mkdtempSync(join(projects, `${key}-`)), "work");
     cpSync(config.snapshot, freshProject, { recursive: true, errorOnExist: true, force: false });
     writeFileSync(selection, freshProject, { mode: 0o600 });
     return freshProject;
   }
-  if (existsSync(selection)) return readFileSync(selection, "utf8");
+  if (existsSync(selection)) {
+    const selected = readFileSync(selection, "utf8");
+    if (requireSetup) confirmRequirements(config.audit, selected);
+    return selected;
+  }
+  if (requireSetup) throw new Error("No guarded dependency setup for the selected project");
   const projectWithoutSetup = join(projects, key);
   if (!existsSync(projectWithoutSetup)) {
     cpSync(config.snapshot, projectWithoutSetup, { recursive: true, errorOnExist: true, force: false });
   }
   return projectWithoutSetup;
+}
+
+function projectSelector(args: string[], uvProject?: string) {
+  if (args[1] === "--project") {
+    return {
+      target: args[2], commandIndex: 3,
+      redirect: (path: string) => ["run", "--project", path, ...args.slice(3)],
+    };
+  }
+  if (args[1]?.startsWith("--project=")) {
+    return {
+      target: args[1].slice("--project=".length), commandIndex: 2,
+      redirect: (path: string) => ["run", `--project=${path}`, ...args.slice(2)],
+    };
+  }
+  if (uvProject !== undefined) return { target: uvProject, commandIndex: 1, redirect: () => args };
+}
+
+export function projectInvocation(
+  args: string[], snapshot: string, select: (path: string, requireSetup: boolean) => string, uvProject?: string,
+  chooseImplicit?: (requireSetup: boolean) => string,
+) {
+  if (args[0] !== "run" || phaseFor(args) !== "submission") return { args };
+  const selector = projectSelector(args, uvProject);
+  const metadata = ["pyproject.toml", "requirements.txt"].filter(name => existsSync(join(snapshot, name)));
+  const requiresSetup = metadata.includes("requirements.txt") && lstatSync(join(snapshot, "requirements.txt")).size > 0;
+  if (!requiresSetup && !metadata.includes("pyproject.toml")) return { args };
+
+  if (!selector) {
+    if (!chooseImplicit) return { args };
+    requireCommand(args, 1);
+    return { args, project: checkedProject(chooseImplicit(requiresSetup)) };
+  }
+  requireCommand(args, selector.commandIndex);
+  const { target } = selector;
+  if (!target || !isAbsolute(target) || realpathSync(target) !== target || !lstatSync(target).isDirectory()) {
+    throw new Error("Cannot identify the selected project");
+  }
+  for (const name of metadata) {
+    const original = join(snapshot, name);
+    const file = join(target, name);
+    if (!lstatSync(original).isFile() || !lstatSync(file).isFile() || !readFileSync(file).equals(readFileSync(original))) {
+      throw new Error("The selected project differs from the submitted dependency files");
+    }
+  }
+  const project = checkedProject(select(target, requiresSetup));
+  return { args: selector.redirect(project), project };
+}
+
+function requireCommand(args: string[], index: number) {
+  const command = args[index];
+  if (command === "--" ? !args[index + 1] : !command || (command.startsWith("-") && command !== "-")) {
+    throw new Error("Cannot identify the selected project with these uv options");
+  }
+}
+
+function checkedProject(project: string) {
+  if (realpathSync(project) !== project || !lstatSync(join(project, "pyproject.toml")).isFile()) {
+    throw new Error("No regular guarded project for the selected environment");
+  }
+  return project;
 }
 
 async function waitWithSignals(child: ReturnType<typeof spawn>) {
@@ -177,14 +340,22 @@ async function forward(config: GuardConfig, configPath: string, args: string[]) 
   const id = randomUUID();
   const phase = phaseFor(args);
   record(phase === "setup" ? { id, event: "start", phase, args } : { id, event: "start", phase });
-
   const parentCwd = process.cwd();
-  const cwd = phase === "metrics" ? parentCwd : projectDirectory(config, configPath, parentCwd, args[0]);
-
-  const command = guardCommand(config, configPath, args, {
+  const { directories: fixtures, preserveCwd } = phase === "submission"
+    ? fixtureAccess(dirname(configPath), parentCwd, args)
+    : { directories: [], preserveCwd: false };
+  const implicitLaunch = phase === "submission" && !projectSelector(args, process.env.UV_PROJECT);
+  const invocation = projectInvocation(args, config.snapshot, (target, requireSetup) =>
+    projectDirectory(config, configPath, target, "run", requireSetup), process.env.UV_PROJECT,
+    implicitLaunch ? required => implicitProject(config, configPath, parentCwd, required) : undefined);
+  const project = phase === "metrics" ? parentCwd : implicitLaunch && invocation.project
+    ? invocation.project : projectDirectory(config, configPath, parentCwd, args[0]);
+  const command = guardCommand(config, configPath, invocation.args, {
     ...process.env,
+    ...(invocation.project && process.env.UV_PROJECT !== undefined ? { UV_PROJECT: invocation.project } : {}),
+    ...(implicitLaunch && preserveCwd ? { UV_PROJECT: project } : {}),
     PATH: process.env.PATH?.split(delimiter).slice(1).join(delimiter),
-  }, cwd);
+  }, preserveCwd ? parentCwd : project, fixtures);
   const { receipt, stderr } = phase === "submission" ? await streamSubmission(command) : invokeGuard(command);
   writeSync(2, stderr);
   if (!receipt) {
@@ -192,10 +363,20 @@ async function forward(config: GuardConfig, configPath: string, args: string[]) 
     return 120;
   }
   const { status, stdout } = receipt;
-  if (phase === "setup" && isMissingOptionalRequirements(args, receipt, stderr, config.snapshot, cwd)) {
-    record({ id, event: "checked", status, setupException: "missing-optional-requirements" });
+  const checked = { id, event: "checked" as const, status, ...(fixtures.length ? { fixtureCount: fixtures.length } : {}) };
+  if (phase === "setup" && isMissingOptionalRequirements(args, receipt, stderr, config.snapshot, project)) {
+    record({ ...checked, setupException: "missing-optional-requirements" });
+  } else if (phase === "setup" && isExistingProject(args, receipt, stderr, config.snapshot, project)) {
+    record({ ...checked, setupException: "existing-project" });
+  } else if (phase === "setup" && isRequirementsAdd(args) && status === 0) {
+    record({ ...checked, project });
+  } else if (invocation.project) {
+    if (implicitLaunch) record({ ...checked, project: invocation.project, implicitProject: true });
+    else record({ ...checked, project: invocation.project, explicitProject: true });
+  } else if (phase === "submission" && status !== 0) {
+    record({ ...checked, project });
   } else {
-    record({ id, event: "checked", status });
+    record(checked);
   }
   writeSync(1, stdout);
   return status;
@@ -219,10 +400,15 @@ async function inside(config: GuardConfig, args: string[]) {
     requireDenied(join(directory, "new"), "wx");
   }
   if (args.length === 0) {
+    const probe = join(dirname(config.scratch), "guard-canaries", "writable", randomUUID());
+    writeFileSync(probe, "initial", { flag: "wx" });
+    writeFileSync(probe, "changed");
+    unlinkSync(probe);
     writeSync(1, guardReceipt(0));
     return 0;
   }
-  if (phaseFor(args) === "submission") {
+  const environmentCheck = args.length === 2 && args[0] === "sync" && args[1] === "--check";
+  if (!environmentCheck && phaseFor(args) === "submission") {
     const uv = spawn(config.uv, args, { stdio: "inherit" });
     const code = await waitWithSignals(uv);
     const status = code ?? (uv.signalCode === "SIGINT" ? 130 : uv.signalCode === "SIGTERM" ? 143 : null);
@@ -240,7 +426,10 @@ async function inside(config: GuardConfig, args: string[]) {
   return result.status;
 }
 
-function verifyAudit(path: string): void {
+export function verifyAudit(path: string): Set<string> {
+  const failedProjects = new Set<string>();
+  const selectedProjects = new Set<string>();
+  let existingProject = false;
   const pending = new Map<string, AuditStart>();
   let checked = 0;
   for (const line of readFileSync(path, "utf8").trim().split("\n").filter(Boolean)) {
@@ -250,16 +439,29 @@ function verifyAudit(path: string): void {
     } else {
       const start = pending.get(entry.id);
       if (!start) throw new Error("The pinned evaluator did not complete guarded uv setup");
-      const acceptedException = entry.setupException === "missing-optional-requirements"
-        && start.phase === "setup" && isRequirementsAdd(start.args) && entry.status === 2;
+      const acceptedException = start.phase === "setup" && entry.status === 2 && (
+        (entry.setupException === "missing-optional-requirements" && isRequirementsAdd(start.args)) ||
+        (entry.setupException === "existing-project" && isProjectInit(start.args))
+      );
       if (entry.setupException !== undefined ? !acceptedException : start.phase === "setup" && entry.status !== 0) {
         throw new Error("The pinned evaluator did not complete guarded uv setup");
+      }
+      if (entry.setupException === "existing-project") existingProject = true;
+      if (entry.explicitProject || entry.implicitProject) {
+        if (start.phase !== "submission" || !entry.project) throw new Error("Missing explicit guarded project");
+        selectedProjects.add(entry.project);
+      }
+      if (start.phase === "submission" && entry.status !== 0) {
+        if (!entry.project) throw new Error("Missing guarded project");
+        failedProjects.add(entry.project);
       }
       pending.delete(entry.id);
       checked += 1;
     }
   }
   if (pending.size || !checked) throw new Error("The pinned evaluator did not complete guarded uv execution");
+  if (existingProject) for (const project of failedProjects) selectedProjects.add(project);
+  return selectedProjects;
 }
 
 if (import.meta.main) {

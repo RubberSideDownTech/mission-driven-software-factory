@@ -1,0 +1,35 @@
+#!/bin/bash
+set -euo pipefail
+inputs=$(dirname "$(realpath "$0")")
+source "$inputs/seed-projects"
+scratch=$(mktemp -d)
+trap 'rm -rf "$scratch"' EXIT
+make_projects "$scratch"
+export LC_ALL=C HOME="$scratch" UV_OFFLINE=1 UV_NO_CONFIG=1
+export PATH="$PWD/bin:$PATH" UV_PYTHON="$PWD/python/bin/python3" UV_PYTHON_DOWNLOADS=never
+seed="$PWD/seed"
+test -z "$(find seed ! -readable -print -quit)"
+cd "$scratch"
+export UV_CACHE_DIR="$scratch/packages-cache"
+cp -R "$seed" "$UV_CACHE_DIR"
+platform=x86_64-manylinux_2_39
+cut -d' ' -f1 "$inputs/seed-requirements.txt" | sort >expected
+uv pip install --target packages --python-platform "$platform" --only-binary :all: \
+  --require-hashes -r "$inputs/seed-requirements.txt"
+uv pip freeze --path packages | sort >actual
+diff -u expected actual
+for project in target 310 311; do
+  export UV_CACHE_DIR="$scratch/$project-cache"
+  cp -R "$seed" "$UV_CACHE_DIR"
+  uv lock --directory "$project" --no-build
+  uv sync --directory "$project" --locked --no-build --python-platform "$platform"
+  uv sync --directory "$project" --check --no-build --python-platform "$platform"
+  uv pip freeze --path "$project/.venv/lib/python3.12/site-packages" | sort >actual
+  if [ "$project" = target ]; then
+    diff -u expected actual
+  else
+    grep -E '^(attrs|jsonschema|jsonschema-specifications|pyarrow|pyyaml|referencing|rpds-py|typing-extensions|xxhash)==' expected >subset
+    diff -u subset actual
+  fi
+  rm -rf "$UV_CACHE_DIR" "$project/.venv"
+done

@@ -167,8 +167,11 @@ grading needs the actual pinned checkout, not just its Git objects.
 Provide Git, uvx and the offline Python runtime on PATH. Set UV_CACHE_DIR
 to the preloaded cache if needed. Set SCB_REAL_UV and SCB_WRITE_GUARD to
 the absolute executable paths provided by the offline grader. The write
-guard restricts uv filesystem writes to private scratch; it is not a
-general sandbox. TMPDIR must be writable and outside --source and --output.
+guard allows writes in private scratch and, for submission runs, existing
+numbered pytest directories identified by the evaluator's arguments or
+working directory. It does not grant their parent or all of /tmp. It is
+not a general sandbox. Use the guard from the same revision as this CLI.
+TMPDIR must be writable and outside --source and --output.
 Provide scb-check 0.1.3 in SCB_CHECK_VENV (default: SCB_ROOT/.venv).
 The command does not fetch tools or dependencies.
 
@@ -177,11 +180,16 @@ under <output>. On completion the command prints that location. The retained
 source/ contains the graded files; submission.json identifies the requested
 target. evaluation.json and report.json are native SCB outputs, quality.json
 is the raw scorer report, and tools.json identifies the tools used.
+The lab checks collection identity separately from all reported test outcomes.
+Unexplained differences stop grading; they are not failed tests.
 Provide sg and ast-grep in the scorer environment bin directory. Scorer
 diagnostics in quality.stderr.log or incomplete metrics stop the grade.
 Logs and
 uv-guard.jsonl record execution. An operational failure may leave partial
-evidence; those files do not imply a completed grade.
+evidence; those files do not imply a completed grade. A guard rejection
+keeps available native reports under diagnostics/ instead of publishing a
+verdict. Fabro returns failed grading evidence under incomplete/ when it
+can collect the package and confirm worker removal.
 
 Example:
   scb evaluate --problem eve_jump_planner --checkpoint 1 --source ./cp1/source --output ./grade1
@@ -231,16 +239,59 @@ terminal run, the lab dumps private Fabro records under ~/.factory-traces/scb/
 and requests non-forced Fabro removal, including provider cleanup. See
 fabro-release.json in the attempt evidence and grader directories. A missing
 receipt is not proof of cleanup. Reconcile worker status before retrying.
+
+Isolated whole-problem experiments (shipped Fabro deployment):
+Set environment variables before run. Use positive whole decimal seconds,
+without leading zeros. The controller prints and saves defaults, overrides and
+effective values in problem-run.json before dispatch. Example after authorization:
+  SCB_RUN_TARGET_SECONDS=3600 SCB_RUN_LIMIT_SECONDS=14400 SCB_DOER_LIMIT_SECONDS=7200 SCB_GRADE_LIMIT_SECONDS=1800 scb run --problem cfgpipe --assembly-line plain-doer --output ./trial
+
+Optional elapsed-time targets (unset; 1–2000000):
+  SCB_RUN_TARGET_SECONDS, SCB_IMPLEMENTATION_TARGET_SECONDS,
+  SCB_GRADING_TARGET_SECONDS. Stage targets measure elapsed controller time
+  per checkpoint including startup and release. Positive deviationMs means
+  over target. Missing a target never stops or shortens work or changes a grade.
+Hard limits in seconds (default; allowed range):
+  SCB_DOER_LIMIT_SECONDS       doer node per checkpoint (300; 1–86400)
+  SCB_GRADE_LIMIT_SECONDS      evaluation and scoring together (420; 1–86400)
+  SCB_DOER_OVERHEAD_SECONDS    launcher allowance (900; 900–3600)
+  SCB_GRADE_OVERHEAD_SECONDS   grader allowance (600; 600–3600)
+  SCB_RUN_LIMIT_SECONDS        whole problem (86400; 1–2000000)
+The launcher deadline adds its overhead including upload (150), post-upload
+margin (300), evidence and disposal. Reserve another 120 for direct reaping.
+Grader overhead covers startup, upload (315), installation and collection (30);
+reserve another 120 for release and 30 for archival. Fixed inner safeguards
+remain in force. When the remaining run time cannot fit a full stage, shorten
+its execution window to the whole seconds left after allowances, or stop
+if none remain. The same limits apply to diagnostic grades. An interrupted
+stage has no final elapsed time. Reconcile it before any new dispatch.
+No setting grants authorization. Independently verify provider lifetime,
+concurrency, billing, credentials, isolation, storage and cleanup access.
+Controller limits cannot guarantee worker removal or cap provider spending.
+
 For a controller outside the grading sandbox, set SCB_RUN_MODE=isolated,
 SCBENCH_PROBLEMS_PATH as in scb problems --help, and SCB_ISOLATED_GRADER to
 an absolute trusted executable. It receives the scb evaluate arguments
 (starting with evaluate) with absolute source and output paths. It must
 run the pinned evaluator in a separate protected offline environment,
 retain its outputs, and confirm worker cleanup before exiting 0. A failure
-or timeout (600 seconds grading plus 120 seconds for release) stops the run.
+or timeout stops the run. Use only trusted launchers honoring
+PLAIN_DOER_EXECUTION_SECONDS and graders honoring SCB_GRADE_LIMIT_SECONDS
+and SCB_GRADE_OVERHEAD_SECONDS for the windows assigned by the controller.
+Reserve grader exits 70–75 for confirmed deadlines only: installation,
+transfer, evaluation and scoring, workflow wait, collection, startup (in order).
+These are operational stops; inspect retained evidence and verify release.
 If the launcher reports failure or timeout with usable source, this mode
 grades it once for diagnosis and stops. The index keeps the original stop
 reason and records any later error in the checkpoint's secondaryFailure.
+After interruption follow each result's evidence directory to measurement.json.
+The originalStatement path is relative to that directory. Each grader attempt
+records the submittedSource path relative to the run, the line attempt ID and
+the submitted tree digest. It is not an archive checksum or proof of release.
+If the line did not return, attempts/<id>/attempt.json can identify the staged
+inputs while leaving the outcome and usage null. The supplied/ copy of the
+inputs is separate from the launcher's input/ tree. Check the attempt directory
+for partial logs. Never select an unindexed result or infer a grade from files.
 Set SCB_FACTORY_REVISION to the tested Git SHA for the index. Use a launcher
 with v1 attempt evidence. The controller does not provide isolation itself.
 

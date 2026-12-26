@@ -1,0 +1,17 @@
+make_projects() {
+  mkdir "$1"/{target,310,311}
+  {
+    printf '[project]\nname = "target"\nversion = "1"\nrequires-python = ">=3.12"\ndependencies = [\n'
+    sed -E 's/ .*//;s/^/  "/;s/$/",/' "$inputs/seed-requirements.txt"
+    echo ']'
+  } >"$1/target/pyproject.toml"
+  for minor in 10 11; do
+    cat >"$1/3$minor/pyproject.toml" <<TOML
+[project]
+name = "compatibility"
+version = "1"
+requires-python = ">=3.$minor"
+dependencies = ["pyyaml", "pyarrow", "jsonschema", "xxhash"]
+TOML
+  done
+}

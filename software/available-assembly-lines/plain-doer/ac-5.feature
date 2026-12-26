@@ -76,6 +76,7 @@ Feature: Use the agreed subscription configuration (plain-doer story ace5ea3d-da
       | reports a different run ID          |
       | reports a different run spec ID     |
       | reports a different workflow version |
+      | changes the doer timeout             |
       | reports the run as already running  |
       | reports a workspace target          |
       | returns multiple inspected runs     |

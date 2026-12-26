@@ -1,3 +1,4 @@
+import { GradeDeadline } from "../cli/experiment-time.ts";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { chunksOf, type Transfer } from "../../available-assembly-lines/plain-doer/transfer.ts";
@@ -20,7 +21,11 @@ export async function uploadGrade(transfer: Transfer, work: string,
         try {
           await send(local, destination, index === 0);
           break;
-        } catch {
+        } catch (error) {
+          if (error instanceof GradeDeadline) {
+            failed = true;
+            throw error;
+          }
           if (index === 0 || attempt === 3 || failed) {
             failed = true;
             throw new Error("Fabro grade transfer failed at chunk " + index);
@@ -35,6 +40,9 @@ export async function uploadGrade(transfer: Transfer, work: string,
   try {
     await upload(0);
     const results = await Promise.allSettled([0, 1, 2, 3].map(upload));
+    for (const result of results) {
+      if (result.status === "rejected" && result.reason instanceof GradeDeadline) throw result.reason;
+    }
     for (const result of results) if (result.status === "rejected") throw result.reason;
     if (count !== transfer.chunks) throw new Error("Unexpected package length");
     const marker = join(work, "ready");

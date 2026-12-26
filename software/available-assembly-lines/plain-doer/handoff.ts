@@ -143,8 +143,14 @@ function seedFor(root: string, request: ReturnType<typeof parseRequest>): string
   return lines.join("\n") + "\n";
 }
 
-export function writeWorkflow(destination: string, seed: string): void {
+export function writeWorkflow(destination: string, seed: string, executionSeconds = 300) {
   const template = readFileSync(join(import.meta.dir, "task.fabro"), "utf8");
+  const doer = 'doer [shape=box, timeout="5m"';
+  if (!Number.isSafeInteger(executionSeconds) || executionSeconds < 1 || template.split(doer).length !== 2) {
+    throw new Error("Invalid doer timeout or graph template");
+  }
+  const timed = executionSeconds === 300 ? template : template.replace(doer,
+    `doer [shape=box, timeout="${executionSeconds}s"`);
   const limits = [
     ["__PLAIN_DOER_SOURCE_LIMIT_BYTES__", sourceArtifactLimitBytes],
     ["__PLAIN_DOER_SOURCE_LIMIT_MIB__", sourceArtifactLimitMiB],
@@ -154,11 +160,12 @@ export function writeWorkflow(destination: string, seed: string): void {
     throw new Error("Invalid local graph template");
   }
   const graph = limits.reduce((text, [marker, limit]) => text.replace(marker, String(limit)),
-    template.replace(seedMarker, Buffer.from(seed).toString("base64")));
+    timed.replace(seedMarker, Buffer.from(seed).toString("base64")));
   writeFileSync(join(destination, "task.fabro"), graph, { mode: 0o600, flag: "wx" });
   writeFileSync(join(destination, "workflow.toml"), readFileSync(join(import.meta.dir, "workflow.toml")), {
     mode: 0o600, flag: "wx",
   });
+  return graph;
 }
 
 function publishFailure(root: string, attemptId: string, reason: string): void {

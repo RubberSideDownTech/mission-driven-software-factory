@@ -14,9 +14,8 @@ import {
 import { collectSource, sourceArtifact, sourceArtifactLimitMiB } from "./snapshot";
 import { prepareTransfer, receivingSeed, uploadTransfer } from "./transfer";
 
-const maxWaitSeconds = 390;
+const maxExecutionSeconds = 86_400;
 const maxUploadSeconds = 150;
-const fabroWaitSeconds = 450;
 const fabroCommandMs = 30_000;
 const runtimeEvidenceMs = 5_000;
 const runtimePollMs = 4_000;
@@ -103,11 +102,19 @@ reported failure or timeout stderr prints the reason and the result.json path.
 An unreadable request, missing v1 identity, or unusable output destination can
 prevent a matching record; existing results are never replaced.
 
+PLAIN_DOER_EXECUTION_SECONDS selects the doer node timeout for this invocation
+(integer 1–${maxExecutionSeconds}; default 300 seconds). Example for an authorized run:
+  PLAIN_DOER_EXECUTION_SECONDS=7200 ./plain-doer/launch ./attempt
+This is not a spending authorization. The launcher checks the submitted
+workflow against the staged graph before starting.
 PLAIN_DOER_UPLOAD_SECONDS may shorten the controller's task upload window
 (integer 1–${maxUploadSeconds}; default ${maxUploadSeconds}). If the first copy
 is refused, the launcher checks for a terminal run before retrying.
 PLAIN_DOER_WAIT_SECONDS may shorten the controller's post-upload worker wait
-(integer 1–${maxWaitSeconds}; default ${maxWaitSeconds}). If the local Fabro wait
+(integer seconds from 1 up to the default: 390 when execution is unset, otherwise
+the selected execution seconds plus 300 for seed, seal and orchestration).
+The Fabro wait command allows 60 seconds beyond that default. Neither wait
+extends the doer timeout. If the local Fabro wait
 is interrupted, the launcher keeps the attempt failed, or timed out if its own
 wait limit expired. It makes one status check (up to 5 seconds). If that confirms
 the matching run is terminal and its final seal succeeded, the launcher can
@@ -126,13 +133,13 @@ type Outcome =
 type Inspection = { kind: string; sealFailed: boolean; sealSucceeded: boolean };
 
 
-function limitMilliseconds(name: string, maxSeconds: number): number {
+function limitSeconds(name: string, maxSeconds: number, fallback = maxSeconds): number {
   const value = process.env[name];
-  if (value === undefined) return maxSeconds * 1000;
+  if (value === undefined) return fallback;
   if (!/^[1-9][0-9]*$/u.test(value) || Number(value) > maxSeconds) {
     throw new RequestError(`${name} must be an integer from 1 to ${maxSeconds}`);
   }
-  return Number(value) * 1000;
+  return Number(value);
 }
 
 function cliEnvironment(): NodeJS.ProcessEnv {
@@ -140,6 +147,7 @@ function cliEnvironment(): NodeJS.ProcessEnv {
   for (const key of Object.keys(env)) {
     if (key.startsWith("GIT_")) delete env[key];
   }
+  delete env.PLAIN_DOER_EXECUTION_SECONDS;
   delete env.PLAIN_DOER_WAIT_SECONDS;
   delete env.PLAIN_DOER_UPLOAD_SECONDS;
   delete env.PWD;
@@ -217,7 +225,7 @@ function emptyList(value: unknown): boolean {
   return Array.isArray(value) && value.length === 0;
 }
 
-function submittedConfiguration(text: string, runId: string, workflowVersionId: string, environmentId: string) {
+function submittedConfiguration(text: string, runId: string, workflowVersionId: string, environmentId: string, graph: string) {
   let response: unknown;
   try {
     response = JSON.parse(text);
@@ -245,6 +253,7 @@ function submittedConfiguration(text: string, runId: string, workflowVersionId: 
       || !emptyObject(model.fallbacks)) {
     throw new RequestError(unconfirmedSubscription);
   }
+  if (spec.graph_source !== graph) throw new RequestError("Fabro did not confirm the staged workflow and time limits");
   if (environment?.provider !== "daytona"
       || network?.mode !== "block" || !emptyList(network.allow)
       || lifecycle?.preserve !== false || lifecycle.stop_on_terminal !== true
@@ -323,7 +332,7 @@ function readRuntimeEvents(
 
 async function waitForWorkflow(
   runId: string, work: string, env: NodeJS.ProcessEnv, commands: CommandRecord[],
-  waitMs: number, evidence: AttemptEvidence,
+  waitMs: number, fabroWaitSeconds: number, evidence: AttemptEvidence,
 ): Promise<number | null> {
   const started = evidence.commandStarted("wait", waitMs);
   const deadline = performance.now() + waitMs;
@@ -383,10 +392,13 @@ async function execute(
   root: string, request: TaskRequest, output: string, staging: string,
   commands: CommandRecord[], evidence: AttemptEvidence, recordRunId: (id: string) => void,
 ): Promise<Outcome> {
-  const wait = limitMilliseconds("PLAIN_DOER_WAIT_SECONDS", maxWaitSeconds);
-  const uploadLimitMs = limitMilliseconds("PLAIN_DOER_UPLOAD_SECONDS", maxUploadSeconds);
+  const executionSeconds = limitSeconds("PLAIN_DOER_EXECUTION_SECONDS", maxExecutionSeconds, 300);
+  const maxWaitSeconds = process.env.PLAIN_DOER_EXECUTION_SECONDS === undefined ? 390 : executionSeconds + 300;
+  const fabroWaitSeconds = maxWaitSeconds + 60;
+  const wait = limitSeconds("PLAIN_DOER_WAIT_SECONDS", maxWaitSeconds) * 1000;
+  const uploadLimitMs = limitSeconds("PLAIN_DOER_UPLOAD_SECONDS", maxUploadSeconds) * 1000;
   evidence.setLimits({
-    uploadMs: uploadLimitMs, waitMs: wait, fabroWaitSeconds, commandMs: fabroCommandMs,
+    executionSeconds, uploadMs: uploadLimitMs, waitMs: wait, fabroWaitSeconds, commandMs: fabroCommandMs,
     runtimeEvidenceMs, runtimePollMs, preparationMs: preparationLimitMs,
   });
   const env = cliEnvironment();
@@ -395,7 +407,7 @@ async function execute(
   requireNonGit(work, env);
   const transfer = prepareTransfer(root, request, staging, env);
   evidence.retainInputs(staging, transfer, request.startingFiles !== null, env);
-  writeWorkflow(work, receivingSeed(transfer));
+  const graph = writeWorkflow(work, receivingSeed(transfer), executionSeconds);
   evidence.retainWorkflow(work);
   const call = (args: string[], timeout = fabroCommandMs, action?: string) =>
     fabro(args, work, env, evidence, commands, timeout, action);
@@ -414,7 +426,7 @@ async function execute(
   evidence.recordFabroRunId(runId);
   const submitted = call(["inspect", "--json", runId], 5_000, "inspect before start");
   if (submitted.status !== 0) throw new RequestError(unconfirmedSubscription);
-  const confirmed = submittedConfiguration(submitted.stdout, runId, workflowVersionId, environmentId);
+  const confirmed = submittedConfiguration(submitted.stdout, runId, workflowVersionId, environmentId, graph);
   evidence.retainSubmittedConfiguration(confirmed);
   const started = call(["start", runId]);
   if (started.status !== 0) {
@@ -457,7 +469,7 @@ async function execute(
   let waitExitCode: number | null = null;
   let waitInterruption: Stop | undefined;
   try {
-    waitExitCode = await waitForWorkflow(runId, work, env, commands, wait, evidence);
+    waitExitCode = await waitForWorkflow(runId, work, env, commands, wait, fabroWaitSeconds, evidence);
   } catch (error) {
     if (error instanceof WorkerTimeout) {
       waitInterruption = { status: "timed_out", reason: error.message };

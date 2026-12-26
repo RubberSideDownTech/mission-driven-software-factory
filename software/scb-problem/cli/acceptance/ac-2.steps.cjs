@@ -278,11 +278,14 @@ Then("the grading setup and submission runs pass the offline write guard checks"
     for (const start of setup) {
       const check = checks.find((event) => event.id === start.id);
       const absentRequirements = this.ac2WithoutRequirements && start.args[0] === "add";
-      assert.equal(check.status, absentRequirements ? 2 : 0);
-      assert.equal(check.setupException, absentRequirements ? "missing-optional-requirements" : undefined);
+      const existingProject = this.ac2Project && start.args[0] === "init";
+      const reason = existingProject ? "existing-project" : absentRequirements ? "missing-optional-requirements" : undefined;
+      assert.equal(check.status, reason ? 2 : 0);
+      assert.equal(check.setupException, reason);
     }
     assert.ok(count("submission") > 0);
     assert.equal(count("metrics"), 2);
+    for (const event of events.filter(e => e.event === "environment")) assert.equal(event.status, 0);
     if (checkpoint === "1") assert.equal(count("submission"), 11);
   }
 });
@@ -323,7 +326,7 @@ Then("standalone grading reports a write guard failure rather than a grade", fun
   assert.ok(guardStarts.some((event) => event.phase === "setup"));
   assert.ok(events.every((event) => event.event !== "checked"));
   const rejections = readFileSync(this.ac2GuardRejections, "utf8").trim().split("\n");
-  assert.deepEqual(rejections, guardStarts.map(() => "120"));
+  assert.deepEqual(rejections, guardStarts.map(() => "125"), "Native guard cannot open its scratch directory");
   assert.equal(existsSync(join(dir, "evaluation.json")), false);
   assert.equal(existsSync(join(dir, "quality.json")), false);
 });
@@ -365,4 +368,96 @@ Then("standalone grading reports a missing offline environment without producing
   assert.equal(this.ac2Last.status, 1, this.ac2Last.stderr);
   assert.match(this.ac2Last.stderr, /pre-isolated offline non-root grader/);
   assert.equal(existsSync(join(this.ac2Workspace, "grade1")), false);
+});
+
+Given("the submission is already a Python project", function () {
+  this.ac2Project = true;
+  writeFileSync(join(this.ac2Source, "pyproject.toml"), '[project]\nname = "example"\nversion = "1.0"\n');
+});
+
+Given("the requirements file requests a dependency unavailable offline", function () {
+  writeFileSync(join(this.ac2Source, "requirements.txt"), "scb-unavailable-fixture==0.0.1\n");
+});
+
+Then("the benchmark's project initialization warning is retained", function () {
+  const dir = join(this.ac2Workspace, "grade1");
+  const log = ["evaluation.stdout.log", "evaluation.stderr.log"]
+    .map((name) => readFileSync(join(dir, name), "utf8")).join("\n");
+  assert.match(log, /Setup command failed.*uv init.*Project is already initialized/);
+  assert.ok(guardEvents(this, "./grade1").some((event) => event.setupException === "existing-project"));
+});
+
+Then("the offline dependency failure prevents collection of a grade", function () {
+  const { result } = this.ac2Requests.get("./grade1");
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /did not complete guarded uv setup/);
+  const events = guardEvents(this, "./grade1");
+  assert.ok(events.some((event) => event.setupException === "existing-project"));
+  assert.ok(events.some((start) => start.phase === "setup" && start.args[0] === "add" &&
+    events.some((end) => end.id === start.id && end.event === "checked" && end.status !== 0 && !end.setupException)));
+  for (const file of ["evaluation.json", "quality.json"]) {
+    assert.equal(existsSync(join(this.ac2Workspace, "grade1", file)), false);
+  }
+});
+
+Then("the guard rejection and any native reports are retained for diagnosis", function () {
+  const dir = join(this.ac2Workspace, "grade1");
+  assert.ok(guardEvents(this, "./grade1").length);
+  assert.ok(readFileSync(join(dir, "diagnostics/rejection.txt"), "utf8").trim());
+  for (const name of ["evaluation.json", "report.json", "quality.json"]) {
+    assert.equal(existsSync(join(dir, name)), false);
+  }
+});
+
+Then("the native evaluation and test report are available only for diagnosis", function () {
+  const diagnostics = join(this.ac2Workspace, "grade1/diagnostics");
+  assert.equal(json(diagnostics, "evaluation.json").checkpoint_name, "checkpoint_1");
+  assert.ok(json(diagnostics, "report.json").tests.length > 0);
+});
+
+Given("the submission declares an unavailable dependency only in its Python project", function () {
+  writeFileSync(join(this.ac2Source, "pyproject.toml"),
+    '[project]\nname = "example"\nversion = "1.0"\ndependencies = ["scb-unavailable-fixture==0.0.1"]\n');
+});
+
+Then("the unconfirmed project environment prevents collection of a grade", function () {
+  const { result } = this.ac2Requests.get("./grade1");
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /Could not confirm offline project dependencies/);
+  const events = guardEvents(this, "./grade1");
+  assert.ok(events.some((event) => event.setupException === "existing-project"));
+  assert.ok(events.some((event) => event.setupException === "missing-optional-requirements"));
+  assert.ok(events.some((event) => event.event === "environment" && event.status > 0));
+  for (const file of ["evaluation.json", "quality.json"]) {
+    assert.equal(existsSync(join(this.ac2Workspace, "grade1", file)), false);
+  }
+});
+
+Given("an offline Python project that exits with code 7 only after using its declared dependency", function () {
+  prepare(this, true);
+  writeFileSync(join(this.ac2Source, "pyproject.toml"),
+    '[project]\nname = "example"\nversion = "1.0"\nrequires-python = ">=3.12"\ndependencies = ["PyYAML>=6"]\n');
+  writeFileSync(join(this.ac2Source, "cfgpipe.py"), 'import yaml\nassert yaml.safe_load("7") == 7\nraise SystemExit(7)\n');
+});
+
+Then("the benchmark grades the program failures with the explicitly selected environments confirmed", function () {
+  const { result } = this.ac2Requests.get("./grade1");
+  assert.equal(result.status, 0, result.stderr);
+  const dir = join(this.ac2Workspace, "grade1");
+  const verdict = json(dir, "evaluation.json");
+  assert.equal(verdict.problem_name, "cfgpipe");
+  assert.equal(verdict.checkpoint_name, "checkpoint_1");
+  assert.equal(verdict.infrastructure_failure, false);
+  assert.equal(verdict.pytest_exit_code, 1);
+  assert.ok(verdict.pytest_collected > 0);
+  assert.ok(json(dir, "quality.json"));
+  const events = guardEvents(this, "./grade1");
+  const starts = events.filter(event => event.phase === "submission");
+  assert.ok(starts.length > 0);
+  for (const { id } of starts) {
+    const checked = events.find(event => event.id === id && event.event === "checked");
+    assert.equal(checked.explicitProject, true);
+    assert.equal(checked.status, 7);
+    assert.ok(events.some(event => event.event === "environment" && event.project === checked.project && event.status === 0));
+  }
 });

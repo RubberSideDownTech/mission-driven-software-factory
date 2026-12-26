@@ -32,6 +32,14 @@ to the directory containing that record's attempt.json.
 
 Correctness uses selected verdicts to show strict (all categories), isolated
 (excluding Regression) and core (Core only) test counts and pass rates.
+For pinned-offline runs or verdicts with a collection hash, inventory checks
+the native report.json beside the selected verdict. Both catalog and evaluator
+revisions must match the supported pins for that check.
+A reconciled inventory shows collected IDs, executed outcomes (including
+skips) and executionOnly outcomes absent from collection. All outcomes count
+as SCB recorded them. Missing or inconsistent evidence makes correctness
+unavailable. Older aggregate-only verdicts retain counts with inventory
+not_checked; those counts are not a verification of individual tests.
 A checkpoint with no tests in a metric does not solve that metric. Diagnostic
 grades are shown separately and do not earn solve credit. A usable v1 verdict
 without a recorded grading purpose has kind "unknown": its counts are shown
@@ -53,8 +61,19 @@ safely resolved within the run, its outcome is null. The indexed stop reason
 and any readable attempt record remain available. Snapshot and
 evidence links in a reported launcher result are relative to its result.json.
 run.elapsedMs is recorded controller time in milliseconds or null. Null or
-unavailable records are not zero measurements. This build does not
-verify submission digests, rerun scoring tools or aggregate usage.
+unavailable records are not zero measurements.
+
+Before using a measurement, check unverifiedSubmissions. It lists checkpoints
+where a selected verdict or an indexed submission artifact lacks a matching
+archive and checksum. Withhold those measurements from comparisons. Correctness
+and quality still describe the recorded results, not verified submissions.
+For each such check, submissionCheck shows matched, mismatch or unavailable,
+the expected and actual SHA-256 when readable, and the reason for a gap.
+It is null without a selected verdict or either artifact link. The checksum
+must contain the lowercase SHA-256 of the indexed archive bytes, two spaces,
+submission.tar and a newline. No archive is extracted. A match does not prove
+origin, which files ran or continuity between checkpoints. Analysis does not
+rerun scoring tools or aggregate usage.
 
 quality summarizes the pinned scb-check report over normal grades. Each
 metric gives its mean fraction and contributing checkpoint count. Erosion

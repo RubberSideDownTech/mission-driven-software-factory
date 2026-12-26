@@ -12,9 +12,9 @@ test("analysis guidance describes what reconstruction does not calculate or veri
   const guidance = analyzeHelp.replace(/\s+/g, " ");
   expect(guidance).toContain("Diagnostic grades are shown separately and do not earn solve credit.");
   expect(guidance).toContain("solve percentages use the planned checkpoint count");
-  expect(analyzeHelp.replace(/\s+/g, " ")).toContain(
-    "does not verify submission digests, rerun scoring tools or aggregate usage.",
-  );
+  expect(guidance).toContain("Before using a measurement, check unverifiedSubmissions.");
+  expect(guidance).toContain("A match does not prove origin, which files ran or continuity between checkpoints.");
+  expect(guidance).toContain("Analysis does not rerun scoring tools or aggregate usage.");
   expect(guidance).toContain("mean fraction and contributing checkpoint count");
   expect(guidance).toContain("verbosity and astGrep are null");
 });
