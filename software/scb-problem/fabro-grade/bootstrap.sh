@@ -31,7 +31,7 @@ require_space /opt "$required"
 require_space /tmp "$required"
 test ! -e /opt/scb-lab
 test ! -e /opt/scb-job
-for tool in unshare ip gcc setpriv tar xz sha256sum git timeout; do command -v "$tool" >/dev/null; done
+for tool in unshare mount chroot ip gcc setpriv tar xz sha256sum git timeout; do command -v "$tool" >/dev/null; done
 mkdir -p "$inbox"
 chmod 700 "$inbox"
 until [ "$(cat "$inbox/ready" 2>/dev/null || true)" = "$bundle" ]; do
@@ -66,17 +66,25 @@ fi
 test "$status" = 0 || exit "$status"
 result=$(mktemp -d /tmp/scb-result.XXXXXXXX)
 chown 65534:65534 "$result"
-(
-  cd "$result"
-  exec unshare --net -- sh -ec '
-    ip link set lo up
-    links=$(ip -o link show)
-    test "$(printf "%s\\n" "$links" | cut -d: -f2)" = " lo"
-    exec setpriv --reuid=65534 --regid=65534 --clear-groups --no-new-privs \
-      env -i HOME=/tmp TMPDIR=/tmp PATH=/opt/scb-lab/bin:/usr/local/bin:/usr/bin:/bin \
-      /opt/scb-lab/bin/bun /opt/scb-job/software/scb-problem/fabro-grade/worker.ts "$1"
-  ' sh "$started"
-)
+unshare --net --mount --propagation private -- bash -euo pipefail -s -- "$result" "$started" <<'ISOLATE'
+ip link set lo up
+links=$(ip -o link show)
+test "$(printf "%s\n" "$links" | cut -d: -f2)" = " lo"
+root=$(mktemp -d /tmp/scb-root.XXXXXXXX)
+mount -t tmpfs -o nodev,nosuid,noexec,mode=0755,size=64m tmpfs "$root"
+for path in /usr /bin /sbin /lib /lib64 /etc /dev /proc /sys /opt; do
+  test -d "$path" || continue
+  mkdir -m 755 "$root$path"
+  mount --rbind "$path" "$root$path"
+done
+mkdir "$root/job" "$root/scb-private"
+mount --bind "$1" "$root/job"
+chown 65534:65534 "$root/scb-private"
+ln -s /scb-private/active "$root/tmp"
+exec chroot "$root" /usr/bin/setpriv --reuid=65534 --regid=65534 --clear-groups --no-new-privs \
+  env -i HOME=/job TMPDIR=/job PATH=/opt/scb-lab/bin:/usr/local/bin:/usr/bin:/bin \
+  /bin/sh -ec 'cd /job; exec bun /opt/scb-job/software/scb-problem/fabro-grade/worker.ts "$1"' sh "$2"
+ISOLATE
 test -f "$result/scb-result.json"
 for artifact in "$result"/scb-result.*; do
   test -f "$artifact"

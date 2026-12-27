@@ -169,8 +169,10 @@ to the preloaded cache if needed. Set SCB_REAL_UV and SCB_WRITE_GUARD to
 the absolute executable paths provided by the offline grader. The write
 guard allows writes in private scratch and, for submission runs, existing
 numbered pytest directories identified by the evaluator's arguments or
-working directory. It does not grant their parent or all of /tmp. It is
-not a general sandbox. Use the guard from the same revision as this CLI.
+working directory. It grants neither their parent nor shared /tmp.
+The Fabro grader sets SCB_PRIVATE_TMP=1 inside its private filesystem:
+each submission command gets fresh /tmp storage, not shared across launches.
+It is not a general sandbox. Use the guard from the same revision as this CLI.
 TMPDIR must be writable and outside --source and --output.
 Provide scb-check 0.1.3 in SCB_CHECK_VENV (default: SCB_ROOT/.venv).
 The command does not fetch tools or dependencies.

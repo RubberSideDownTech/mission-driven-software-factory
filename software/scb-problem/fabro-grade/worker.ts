@@ -53,7 +53,7 @@ if (import.meta.main) {
   if (!Number.isSafeInteger(evaluationSeconds) || evaluationSeconds < 1 || evaluationSeconds > 86400) {
     throw new Error("Invalid evaluation limit");
   }
-  const root = mkdtempSync("/tmp/evaluation-");
+  const root = mkdtempSync("/job/evaluation-");
   const args = ["--problem", problem, "--checkpoint", checkpoint, "--source", join(root, "source"), "--output", join(root, "grade")];
   if (!parseWorkRequest("evaluate", args).ok) throw new Error("Invalid evaluation request");
   const remaining = () => preparationMs(Number(process.argv[2]), Number(readFileSync("/proc/uptime", "utf8").split(" ")[0]));
@@ -75,7 +75,7 @@ if (import.meta.main) {
       PATH: "/opt/scb-lab/bin:/opt/scb-lab/python/bin:/usr/local/bin:/usr/bin:/bin",
       HOME: root, TMPDIR: root, SCB_ROOT: "/opt/scb-lab/scb", SCB_CHECK_VENV: "/opt/scb-lab/check",
       SCBENCH_PROBLEMS_PATH: "/opt/scb-lab/problems", SCB_REAL_UV: "/opt/scb-lab/bin/uv",
-      SCB_WRITE_GUARD: "/opt/scb-job/guard", UV_CACHE_DIR: join(root, "cache"), SCB_OFFLINE_GRADER: "1",
+      SCB_WRITE_GUARD: "/opt/scb-job/guard", SCB_PRIVATE_TMP: "1", UV_CACHE_DIR: join(root, "cache"), SCB_OFFLINE_GRADER: "1",
     });
   const grade = join(root, "grade");
   mkdirSync(grade, { recursive: true, mode: 0o700 });

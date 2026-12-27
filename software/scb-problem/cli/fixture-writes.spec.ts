@@ -31,6 +31,20 @@ function prepare(work: string, snapshot: string, guard: string, uv: string) {
   }
 }
 
+test("AC-2: private temporary writes require the isolated grader's mount setup", () => {
+  const { work } = setup();
+  const previous = process.env.SCB_PRIVATE_TMP;
+  try {
+    process.env.SCB_PRIVATE_TMP = "1";
+    expect(() => prepare(work, join(work, "snapshot"), join(work, "guard"), "/bin/true"))
+      .toThrow("private /tmp");
+  } finally {
+    if (previous === undefined) delete process.env.SCB_PRIVATE_TMP;
+    else process.env.SCB_PRIVATE_TMP = previous;
+    rmSync(work, { recursive: true, force: true });
+  }
+});
+
 test("AC-2: select only real pytest directories named by the evaluator", () => {
   const { work, session, active, other } = setup();
   try {

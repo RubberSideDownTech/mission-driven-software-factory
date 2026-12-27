@@ -4,7 +4,7 @@ import { spawn, spawnSync } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
 import {
   accessSync, appendFileSync, closeSync, constants, cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync,
-  openSync, readdirSync, readFileSync, realpathSync, unlinkSync, writeFileSync, writeSync,
+  openSync, readdirSync, readFileSync, readlinkSync, realpathSync, rmSync, unlinkSync, writeFileSync, writeSync,
 } from "node:fs";
 import { delimiter, dirname, isAbsolute, join, resolve } from "node:path";
 import {
@@ -18,6 +18,7 @@ type GuardConfig = {
   snapshot: string;
   audit: string;
   canaries: string[];
+  privateTmp: boolean;
 };
 
 type Phase = "setup" | "submission" | "metrics";
@@ -27,7 +28,7 @@ type AuditStart =
 type AuditEntry =
   | AuditStart
   | { id: string; event: "checked"; status: number; project?: string; explicitProject?: true; implicitProject?: true;
-      fixtureCount?: number;
+      fixtureCount?: number; privateTmp?: true;
       setupException?: "missing-optional-requirements" | "existing-project" };
 
 const maxBuffer = 32 * 1024 * 1024;
@@ -42,6 +43,18 @@ function configuredExecutable(name: string): string {
 
 function shellWord(value: string): string {
   return `'${value.replaceAll("'", "'\\''")}'`;
+}
+
+const privateTmpSlot = "/scb-private/active";
+
+function acquireTmp(config: GuardConfig) {
+  if (!config.privateTmp) return () => {};
+  if (!lstatSync("/tmp").isSymbolicLink() || readlinkSync("/tmp") !== privateTmpSlot ||
+      realpathSync(dirname(privateTmpSlot)) !== dirname(privateTmpSlot)) {
+    throw new Error("Expected the grader's private /tmp");
+  }
+  mkdirSync(privateTmpSlot, { mode: 0o700 });
+  return () => rmSync(privateTmpSlot, { recursive: true });
 }
 
 export function prepareGuardedUv(work: string, snapshot: string, cacheSeed: string | undefined) {
@@ -68,6 +81,7 @@ export function prepareGuardedUv(work: string, snapshot: string, cacheSeed: stri
     snapshot,
     audit: join(work, "uv-guard.jsonl"),
     canaries,
+    privateTmp: process.env.SCB_PRIVATE_TMP === "1",
   };
   const configPath = join(work, "uv-guard-config.json");
   writeFileSync(configPath, JSON.stringify(config), { flag: "wx", mode: 0o600 });
@@ -80,9 +94,14 @@ exec ${[process.execPath, import.meta.path, "forward", configPath].map(shellWord
   const guardEnv = { PATH: originalPath, GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: "/dev/null" };
   const fixture = join(work, "guard-canaries", "writable");
   mkdirSync(fixture);
-  const preflight = invokeGuard(guardCommand(config, configPath, [], guardEnv, work, [fixture]));
-  if (preflight.receipt?.status !== 0) {
-    throw new Error(`The offline uv write guard did not pass preflight: ${preflight.stderr.toString().trim()}`);
+  const release = acquireTmp(config);
+  try {
+    const preflight = invokeGuard(guardCommand(config, configPath, [], guardEnv, work, [fixture], config.privateTmp));
+    if (preflight.receipt?.status !== 0) {
+      throw new Error(`The offline uv write guard did not pass preflight: ${preflight.stderr.toString().trim()}`);
+    }
+  } finally {
+    release();
   }
   return {
     audit: config.audit,
@@ -151,10 +170,11 @@ export function fixtureAccess(work: string, cwd: string, args: readonly string[]
 
 function guardCommand(
   config: GuardConfig, configPath: string, args: string[], env: NodeJS.ProcessEnv, cwd: string,
-  fixtures: readonly string[] = [],
+  fixtures: readonly string[] = [], privateTmp = false,
 ) {
   const command = [
     config.scratch, ...fixtures.flatMap(path => ["--fixture", path]),
+    ...(privateTmp ? ["--fixture", privateTmpSlot] : []),
     process.execPath, import.meta.path, "inside", configPath, ...args,
   ];
   return {
@@ -335,6 +355,15 @@ async function streamSubmission({ file, command, cwd, env }: ReturnType<typeof g
   return { receipt: checked?.stdout.length === 0 ? checked : null, stderr: Buffer.alloc(0) };
 }
 
+async function runSubmission(config: GuardConfig, command: ReturnType<typeof guardCommand>) {
+  const release = acquireTmp(config);
+  try {
+    return await streamSubmission(command);
+  } finally {
+    release();
+  }
+}
+
 async function forward(config: GuardConfig, configPath: string, args: string[]) {
   const record = (entry: AuditEntry) => appendFileSync(config.audit, `${JSON.stringify(entry)}\n`);
   const id = randomUUID();
@@ -355,15 +384,19 @@ async function forward(config: GuardConfig, configPath: string, args: string[]) 
     ...(invocation.project && process.env.UV_PROJECT !== undefined ? { UV_PROJECT: invocation.project } : {}),
     ...(implicitLaunch && preserveCwd ? { UV_PROJECT: project } : {}),
     PATH: process.env.PATH?.split(delimiter).slice(1).join(delimiter),
-  }, preserveCwd ? parentCwd : project, fixtures);
-  const { receipt, stderr } = phase === "submission" ? await streamSubmission(command) : invokeGuard(command);
+  }, preserveCwd ? parentCwd : project, fixtures, phase === "submission" && config.privateTmp);
+  const { receipt, stderr } = phase === "submission"
+    ? await runSubmission(config, command) : invokeGuard(command);
   writeSync(2, stderr);
   if (!receipt) {
     writeSync(2, "The offline uv write guard did not confirm protected execution\n");
     return 120;
   }
   const { status, stdout } = receipt;
-  const checked = { id, event: "checked" as const, status, ...(fixtures.length ? { fixtureCount: fixtures.length } : {}) };
+  const checked = {
+    id, event: "checked" as const, status, ...(fixtures.length ? { fixtureCount: fixtures.length } : {}),
+    ...(phase === "submission" && config.privateTmp ? { privateTmp: true as const } : {}),
+  };
   if (phase === "setup" && isMissingOptionalRequirements(args, receipt, stderr, config.snapshot, project)) {
     record({ ...checked, setupException: "missing-optional-requirements" });
   } else if (phase === "setup" && isExistingProject(args, receipt, stderr, config.snapshot, project)) {
@@ -400,6 +433,11 @@ async function inside(config: GuardConfig, args: string[]) {
     requireDenied(join(directory, "new"), "wx");
   }
   if (args.length === 0) {
+    if (config.privateTmp) {
+      const fixed = "/tmp/scb-write-check";
+      writeFileSync(fixed, "first", { flag: "wx" });
+      if (readFileSync(fixed, "utf8") !== "first") throw new Error("Failed private /tmp readback");
+    }
     const probe = join(dirname(config.scratch), "guard-canaries", "writable", randomUUID());
     writeFileSync(probe, "initial", { flag: "wx" });
     writeFileSync(probe, "changed");
