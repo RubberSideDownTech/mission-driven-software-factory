@@ -14,7 +14,9 @@ test("analysis guidance describes what reconstruction does not calculate or veri
   expect(guidance).toContain("solve percentages use the planned checkpoint count");
   expect(guidance).toContain("Before using a measurement, check unverifiedSubmissions.");
   expect(guidance).toContain("A match does not prove origin, which files ran or continuity between checkpoints.");
-  expect(guidance).toContain("Analysis does not rerun scoring tools or aggregate usage.");
+  expect(guidance).toContain("Analysis does not rerun scoring tools.");
+  expect(guidance).toContain("usage.implementation and usage.grading");
+  expect(guidance).toContain("Subscription usage is not comparable API spend.");
   expect(guidance).toContain("mean fraction and contributing checkpoint count");
   expect(guidance).toContain("verbosity and astGrep are null");
 });

@@ -73,7 +73,25 @@ It is null without a selected verdict or either artifact link. The checksum
 must contain the lowercase SHA-256 of the indexed archive bytes, two spaces,
 submission.tar and a newline. No archive is extracted. A match does not prove
 origin, which files ran or continuity between checkpoints. Analysis does not
-rerun scoring tools or aggregate usage.
+rerun scoring tools.
+
+usage.implementation and usage.grading each list checkpoints in plan order.
+Read their attempts in the same order as the common attempt records or the
+measurement's graderAttempts, including retries and diagnostic work. No stage,
+dump or inspection copies are added. Use the common runId, not a provider ID.
+For implementations compare requested and observed provider, model and effort
+separately. See the original record for inputs, source, configuration, outcome
+and nativeEvidence; no vendor fields supply missing usage.
+
+Each role has checkpoint and run totals. elapsedMs sums attempt durations,
+not controller time. Token counts (input, output, cached, reasoning) are
+separate; do not add potentially overlapping counters. apiChargeUsd sums
+recorded USD charges only when every contributing attempt explicitly reports
+billingBasis "api". Subscription usage is not comparable API spend.
+Missing or invalid values, including legacy gaps, make that total null.
+No attempts means null totals. A missing expected record, ambiguous identity
+or repeated runId within a role makes affected checkpoint and run totals null;
+see unavailable on the checkpoint. Never substitute zero for null.
 
 Check sourceContinuity separately before comparing runs. It compares the
 preceding checkpoint's indexed gradedSource (relative to the run) with the

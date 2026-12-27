@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { accessSync, constants, readFileSync, realpathSync, statSync } from "node:fs";
 import { dirname, isAbsolute, join, relative, sep } from "node:path";
+import { summarizeUsage } from "./usage";
 import { sourceDigest } from "./source-tree";
 import { checkSubmission } from "./submission";
 import { reconcileInventory } from "./inventory";
@@ -303,6 +304,7 @@ export function readReport(root: string) {
       .map(row => row.checkpoint),
     correctness: summarizeCorrectness(checkpoints),
     quality: summarizeQuality(checkpoints),
+    usage: summarizeUsage(checkpoints),
     checkpoints,
   };
 }
