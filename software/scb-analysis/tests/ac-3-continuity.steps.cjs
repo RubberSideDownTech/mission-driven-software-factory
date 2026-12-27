@@ -44,6 +44,7 @@ Given("checkpoint two has {string} with an intact retry and separate assets", fu
     case "a missing graded directory": rmSync(graded, { recursive: true }); break;
     case "no indexed first attempt": second.attemptIds = []; break;
     case "assets linked as starting files": data.inputs.assets = "actual/"; break;
+    case "assets linked as graded source": data.inputs.assets = "../../retained/first/"; break;
     case "no first attempt record": unlinkSync(record); break;
     case "the wrong attempt identity": data.attemptId = "retry"; break;
     case "a link back to the graded tree": data.startingFiles = "../../retained/first/"; break;

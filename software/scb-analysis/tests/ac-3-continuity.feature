@@ -23,6 +23,7 @@ Feature: Trace the first attempt's starting files to the preceding graded tree
       | a missing graded directory          | unavailable |
       | no indexed first attempt            | unavailable |
       | assets linked as starting files     | unavailable |
+      | assets linked as graded source      | unavailable |
       | no first attempt record             | unavailable |
       | the wrong attempt identity          | unavailable |
       | a link back to the graded tree      | unavailable |

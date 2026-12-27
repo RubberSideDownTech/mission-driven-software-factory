@@ -35,6 +35,10 @@ function parseIndex(source: string): JsonObject {
   }
 }
 
+function overlap(a: string, b: string): boolean {
+  return isWithin(a, b) || isWithin(b, a);
+}
+
 function childPath(directory: string, name: string): string {
   return directory.endsWith(sep) ? `${directory}${name}` : `${directory}${sep}${name}`;
 }
@@ -226,15 +230,14 @@ class PackageReader {
     const starting = this.location(attempt.startingFiles, base);
     if ("unavailable" in graded) return unavailable("Graded source: " + graded.unavailable);
     if ("unavailable" in directory || "unavailable" in starting) return unavailable("Starting files not accessible.");
-    if (!isWithin(directory.path, starting.path) || isWithin(graded.path, starting.path) ||
-        isWithin(starting.path, graded.path)) {
+    if (!isWithin(directory.path, starting.path) || overlap(graded.path, starting.path)) {
       return unavailable("Expected separate graded and attempt source directories.");
     }
     const inputs = attempt.inputs;
     if (inputs && typeof inputs === "object" && "assets" in inputs && typeof inputs.assets === "string") {
       const assets = this.location(inputs.assets, base);
-      if ("path" in assets && (isWithin(assets.path, starting.path) || isWithin(starting.path, assets.path))) {
-        return unavailable("Starting files overlap the supplied assets.");
+      if ("path" in assets && (overlap(assets.path, starting.path) || overlap(assets.path, graded.path))) {
+        return unavailable("Source evidence overlaps the supplied assets.");
       }
     }
     try {
