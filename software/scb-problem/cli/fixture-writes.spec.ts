@@ -211,7 +211,9 @@ test("AC-2: sibling handoff cannot overwrite another entry or introduce links or
   try {
     const output = active + "-output";
     mkdirSync(output);
-    for (const target of [output, other, active + "-extra0", active + "-current"]) {
+    const overlapping = active + "_more0";
+    mkdirSync(overlapping);
+    for (const target of [output, other, active + "-extra0", active + "-current", overlapping + "-output"]) {
       await expect(withPrivateFixtureParent([active], async () => {
         mkdirSync(target);
         writeFileSync(join(target, "file"), "unexpected");
@@ -223,6 +225,14 @@ test("AC-2: sibling handoff cannot overwrite another entry or introduce links or
       symlinkSync(other, active + ".result/link");
     })).rejects.toThrow("Unsafe sibling");
     expect(existsSync(active + ".result")).toBe(false);
+    await expect(withPrivateFixtureParent([active], async () => {
+      const directory = active + ".bytes";
+      mkdirSync(directory);
+      writeFileSync(join(directory, "\uFFFD"), "ordinary");
+      symlinkSync(other, Buffer.concat([Buffer.from(directory + "/"), Buffer.from([255])]));
+    })).rejects.toThrow("Unsafe sibling");
+    expect(existsSync(active + ".bytes")).toBe(false);
+    expect(existsSync(overlapping)).toBe(true);
     expect(existsSync(output)).toBe(true);
     expect(existsSync(other)).toBe(true);
     expect(existsSync(active)).toBe(true);

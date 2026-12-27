@@ -18,8 +18,16 @@ function restoreFixtures(inputs: Fixture[], view: string, shared: string) {
   }
 }
 
+function outputNames(directory: string) {
+  return readdirSync(directory, { encoding: "buffer" }).map(bytes => {
+    const name = bytes.toString("utf8");
+    if (!Buffer.from(name).equals(bytes)) throw new Error("Unsafe sibling filename");
+    return name;
+  });
+}
+
 function checkOutputTree(directory: string) {
-  for (const name of readdirSync(directory)) {
+  for (const name of outputNames(directory)) {
     const path = join(directory, name);
     const entry = lstatSync(path);
     if (entry.isDirectory()) checkOutputTree(path);
@@ -28,12 +36,12 @@ function checkOutputTree(directory: string) {
 }
 
 function deliverOutputs(inputs: Fixture[], view: string, shared: string) {
-  const names = readdirSync(view);
+  const names = outputNames(view);
   const reserved = new Set(readdirSync(shared));
   for (const name of names) {
     const path = join(view, name);
-    const derived = inputs.some(input => name.startsWith(input.name) && /^[._-].+/.test(name.slice(input.name.length)));
-    if (!derived || /(?:[0-9]|current)$/.test(name) || reserved.has(name) || !lstatSync(path).isDirectory()) {
+    const derived = inputs.some(input => name.startsWith(input.name) && /^[._-][A-Za-z._-]+$/.test(name.slice(input.name.length)));
+    if (!derived || name.endsWith("current") || reserved.has(name) || !lstatSync(path).isDirectory()) {
       throw new Error("Unsafe sibling output directory");
     }
     checkOutputTree(path);
