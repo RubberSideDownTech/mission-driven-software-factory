@@ -6,11 +6,11 @@ import { sourceDigest } from "./source-tree";
 import { checkSubmission } from "./submission";
 import { reconcileInventory } from "./inventory";
 import { catalogRevision, evaluatorRevision } from "./pins";
-import { checkpointQuality, summarizeQuality } from "./quality";
+import { checkpointQuality, summarizeQuality, unavailableQuality } from "./quality";
 import { checkpointCorrectness, summarizeCorrectness } from "./correctness";
 import { decodeLauncherResult, type LauncherResult } from "./launcher-result";
 import { isWithin } from "./paths";
-import { asObject, planReconstruction, type JsonObject, type VerdictSelection } from "./reconstruction";
+import { asObject, measurementMismatch, planReconstruction, type JsonObject, type VerdictSelection } from "./reconstruction";
 
 type PlannedCheckpoint = ReturnType<typeof planReconstruction>["checkpoints"][number];
 
@@ -251,7 +251,7 @@ class PackageReader {
     }
   }
 
-  measurements(evidence: string | null) {
+  measurements(evidence: string | null, checkpoint: string) {
     const measurement = this.json(evidence === null ? null : childPath(evidence, "measurement.json"));
     const value = measurement?.data?.quality;
     const metadata = value && typeof value === "object" && !Array.isArray(value) ? value as JsonObject : null;
@@ -259,7 +259,8 @@ class PackageReader {
     const diagnostics = qualityReport?.data && qualityReport.path.endsWith("/quality.json")
       ? this.readText(qualityReport.path.slice(0, -"quality.json".length) + "quality.stderr.log")
       : null;
-    const quality = checkpointQuality(metadata, qualityReport?.data ?? null,
+    const mismatch = measurementMismatch(measurement?.data, checkpoint);
+    const quality = mismatch ? unavailableQuality(mismatch) : checkpointQuality(metadata, qualityReport?.data ?? null,
       diagnostics && "source" in diagnostics ? diagnostics.source : null);
     return { measurement, qualityReport, quality };
   }
@@ -290,7 +291,7 @@ export function readReport(root: string) {
       gradedSource,
       attempts,
       sourceContinuity: reader.continuity(plan.checkpoints[position - 1], state.implementation, attempts[0]),
-      ...reader.measurements(evidence),
+      ...reader.measurements(evidence, checkpoint),
     };
   });
   return {

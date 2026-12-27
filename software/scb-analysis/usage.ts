@@ -1,4 +1,4 @@
-import type { JsonObject, planReconstruction } from "./reconstruction";
+import { measurementMismatch, type JsonObject, type planReconstruction } from "./reconstruction";
 
 type Planned = ReturnType<typeof planReconstruction>["checkpoints"][number];
 type Evidence = { data: JsonObject | null } | null;
@@ -78,9 +78,8 @@ function implementations(row: Checkpoint) {
 
 function grades(row: Checkpoint) {
   const data = row.measurement?.data;
-  if (data && data.checkpoint !== row.checkpoint) {
-    return { checkpoint: row.checkpoint, attempts: [], unavailable: "Measurement checkpoint mismatch." };
-  }
+  const mismatch = measurementMismatch(data, row.checkpoint);
+  if (mismatch) return { checkpoint: row.checkpoint, attempts: [], unavailable: mismatch };
   const records = data?.graderAttempts;
   const evaluation = row.verdict.evaluation;
   const expected = evaluation !== "not_started" && evaluation !== "skipped";
