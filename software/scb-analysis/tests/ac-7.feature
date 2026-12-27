@@ -35,6 +35,12 @@ Feature: Count time and usage once
       | a missing measurement                         | grading        |
       | an empty grader list for a valid grade        | grading        |
 
+  Scenario: A missing result is not an unattempted checkpoint
+    Given checkpoint one's result is missing but its files remain
+    When the analyst runs "scb analyze --run ./trial --output ./analysis"
+    Then both run totals are unavailable while diagnostic usage and the unattempted checkpoint remain distinct
+    And reconstruction leaves the retained package unchanged and starts no external tools
+
   Scenario: Legacy gaps and invalid counts do not erase known zeros or independent observations
     Given a legacy attempt lacks model and billing evidence and has a fractional input count
     When the analyst runs "scb analyze --run ./trial --output ./analysis"

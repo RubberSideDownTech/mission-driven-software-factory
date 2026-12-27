@@ -142,6 +142,24 @@ Then("{string} totals are unavailable with a checkpoint gap and the other role r
   assert.equal(checkpoints[0].correctness.counts.strict.total, 11);
 });
 
+Given("checkpoint one's result is missing but its files remain", function () {
+  this.v1Index.results = this.v1Index.results.filter(row => row.checkpoint !== "checkpoint_1");
+  put(join(this.trial, "problem-run.json"), this.v1Index);
+});
+
+Then("both run totals are unavailable while diagnostic usage and the unattempted checkpoint remain distinct", function () {
+  const { usage } = report(this);
+  for (const [role, elapsedMs] of [["implementation", 50], ["grading", 10]]) {
+    const [missing, diagnostic, unattempted] = usage[role].checkpoints;
+    assert.equal(usage[role].totals, null);
+    assert.equal(missing.totals, null);
+    assert.ok(missing.unavailable);
+    assert.equal(diagnostic.totals.elapsedMs, elapsedMs);
+    assert.equal(unattempted.unavailable, null);
+    assert.equal(unattempted.totals, null);
+  }
+});
+
 Given("a legacy attempt lacks model and billing evidence and has a fractional input count", function () {
   const { requested, observed, billingBasis, ...attempt } = read(this.initial);
   attempt.tokens.input = 1.5;

@@ -89,7 +89,8 @@ separate; do not add potentially overlapping counters. apiChargeUsd sums
 recorded USD charges only when every contributing attempt explicitly reports
 billingBasis "api". Subscription usage is not comparable API spend.
 Missing or invalid values, including legacy gaps, make that total null.
-No attempts means null totals. A missing expected record, ambiguous identity
+No attempts means null totals. Explicitly unstarted work adds nothing.
+A missing checkpoint result, missing expected record, ambiguous identity
 or repeated runId within a role makes affected checkpoint and run totals null;
 see unavailable on the checkpoint. Never substitute zero for null.
 

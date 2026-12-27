@@ -2,7 +2,7 @@ import type { JsonObject, planReconstruction } from "./reconstruction";
 
 type Planned = ReturnType<typeof planReconstruction>["checkpoints"][number];
 type Evidence = { data: JsonObject | null } | null;
-type Checkpoint = Pick<Planned, "checkpoint" | "implementation" | "purpose"> & {
+type Checkpoint = Pick<Planned, "checkpoint" | "implementation"> & {
   attempts: { attemptId: string; record: Evidence }[];
   measurement: Evidence;
   verdict: Pick<Planned["verdictSelection"], "evaluation">;
@@ -69,7 +69,7 @@ function implementations(row: Checkpoint) {
     const data = record?.data?.attemptId === attemptId ? record.data : {};
     return { attemptId, ...usage(data), requested: model(data.requested), observed: model(data.observed) };
   });
-  const expected = row.implementation !== null && row.implementation !== "supplied" && row.implementation !== "not_started";
+  const expected = row.implementation !== "supplied" && row.implementation !== "not_started";
   const unavailable = expected && !attempts.length ? "Missing indexed implementation attempts."
     : row.attempts.some(a => a.record?.data?.attemptId !== a.attemptId) ? "Missing or mismatched attempt record."
     : null;
@@ -83,7 +83,7 @@ function grades(row: Checkpoint) {
   }
   const records = data?.graderAttempts;
   const evaluation = row.verdict.evaluation;
-  const expected = evaluation === null ? row.purpose !== null : evaluation !== "not_started" && evaluation !== "skipped";
+  const expected = evaluation !== "not_started" && evaluation !== "skipped";
   const attempts = Array.isArray(records) ? records.map(record => usage(object(record))) : [];
   const unavailable = expected && !attempts.length ? "Missing grader attempts." : null;
   return { checkpoint: row.checkpoint, attempts, unavailable };
