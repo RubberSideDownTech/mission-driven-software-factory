@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { accessSync, constants, readFileSync, realpathSync, statSync } from "node:fs";
 import { dirname, isAbsolute, join, relative, sep } from "node:path";
+import { sourceDigest } from "./source-tree";
 import { checkSubmission } from "./submission";
 import { reconcileInventory } from "./inventory";
 import { catalogRevision, evaluatorRevision } from "./pins";
@@ -9,6 +10,8 @@ import { checkpointCorrectness, summarizeCorrectness } from "./correctness";
 import { decodeLauncherResult, type LauncherResult } from "./launcher-result";
 import { isWithin } from "./paths";
 import { asObject, planReconstruction, type JsonObject, type VerdictSelection } from "./reconstruction";
+
+type PlannedCheckpoint = ReturnType<typeof planReconstruction>["checkpoints"][number];
 
 type JsonObservation =
   | { data: JsonObject; unavailable?: never }
@@ -203,6 +206,47 @@ class PackageReader {
     return { attemptId: id, record, launcherResult: this.launcherResult(directory, id) };
   }
 
+  continuity(previous: PlannedCheckpoint | undefined, implementation: PlannedCheckpoint["implementation"],
+    first: ReturnType<PackageReader["attempt"]> | undefined) {
+    if (!previous || implementation === "supplied" || implementation === "not_started") return null;
+    if (!first && implementation === null) return null;
+    const link = { previousCheckpoint: previous.checkpoint, attemptId: first?.attemptId ?? null };
+    const unavailable = (reason: string) => ({ ...link, state: "unavailable" as const, reason });
+    if (!first) return unavailable("No first attempt indexed for this implementation.");
+    if (!previous.verdictSelection.selected || !previous.gradedSource) {
+      return unavailable("No preceding selected grade with an indexed source tree.");
+    }
+    const attempt = first.record?.data;
+    if (attempt?.attemptId !== first.attemptId || typeof attempt.startingFiles !== "string") {
+      return unavailable("No matching first attempt record with starting files.");
+    }
+    const graded = this.location(previous.gradedSource);
+    const base = join("attempts", first.attemptId);
+    const directory = this.location(base);
+    const starting = this.location(attempt.startingFiles, base);
+    if ("unavailable" in graded) return unavailable("Graded source: " + graded.unavailable);
+    if ("unavailable" in directory || "unavailable" in starting) return unavailable("Starting files not accessible.");
+    if (!isWithin(directory.path, starting.path) || isWithin(graded.path, starting.path) ||
+        isWithin(starting.path, graded.path)) {
+      return unavailable("Expected separate graded and attempt source directories.");
+    }
+    const inputs = attempt.inputs;
+    if (inputs && typeof inputs === "object" && "assets" in inputs && typeof inputs.assets === "string") {
+      const assets = this.location(inputs.assets, base);
+      if ("path" in assets && (isWithin(assets.path, starting.path) || isWithin(starting.path, assets.path))) {
+        return unavailable("Starting files overlap the supplied assets.");
+      }
+    }
+    try {
+      const gradedDigest = sourceDigest(graded.path);
+      const startingDigest = sourceDigest(starting.path);
+      const state = gradedDigest === startingDigest ? "matched" : "mismatch";
+      return { ...link, state, gradedDigest, startingDigest } as const;
+    } catch {
+      return unavailable("Cannot verify both trees as readable, self-contained source directories.");
+    }
+  }
+
   measurements(evidence: string | null) {
     const measurement = this.json(evidence === null ? null : childPath(evidence, "measurement.json"));
     const value = measurement?.data?.quality;
@@ -222,7 +266,9 @@ export function readReport(root: string) {
   const source = reader.index();
   const index = parseIndex(source.toString("utf8"));
   const plan = planReconstruction(index);
-  const checkpoints = plan.checkpoints.map(({ checkpoint, attemptIds, verdictSelection, ...state }) => {
+  const checkpoints = plan.checkpoints.map(({ checkpoint, attemptIds, verdictSelection, ...state }, position) => {
+    const attempts = attemptIds.map((id) => reader.attempt(id));
+    const gradedSource = reader.reference(state.gradedSource, "graded source");
     const evidence = reader.reference(state.evidence, "evidence");
     const verdict = reader.verdict(verdictSelection);
     const target = { problem: plan.run.problem, checkpoint, purpose: state.purpose };
@@ -237,7 +283,9 @@ export function readReport(root: string) {
         ? { kind: "unavailable" as const, reason: inventory.reason }
         : checkpointCorrectness(verdict, target),
       evidence,
-      attempts: attemptIds.map((id) => reader.attempt(id)),
+      gradedSource,
+      attempts,
+      sourceContinuity: reader.continuity(plan.checkpoints[position - 1], state.implementation, attempts[0]),
       ...reader.measurements(evidence),
     };
   });

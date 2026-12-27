@@ -54,6 +54,7 @@ type CheckpointState = {
   verdictSelection: VerdictSelection;
   implementation: typeof implementationStates[number] | null;
   purpose: typeof purposes[number] | null;
+  gradedSource: string | null;
   submission: string | null;
   digest: string | null;
   evidence: string | null;
@@ -78,6 +79,7 @@ function decodeCheckpoint(row: JsonObject, checkpoint: string): CheckpointState 
     verdictSelection: selectVerdict(row, checkpoint),
     implementation: optionalChoice(row.implementation, field("implementation"), implementationStates),
     purpose: optionalChoice(row.purpose, field("purpose"), purposes),
+    gradedSource: optionalString(row.gradedSource, field("gradedSource")),
     submission: optionalString(row.submission, field("submission")),
     digest: optionalString(row.digest, field("digest")),
     evidence: optionalString(row.evidence, field("evidence")),

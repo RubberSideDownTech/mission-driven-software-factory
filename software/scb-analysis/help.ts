@@ -75,6 +75,13 @@ submission.tar and a newline. No archive is extracted. A match does not prove
 origin, which files ran or continuity between checkpoints. Analysis does not
 rerun scoring tools or aggregate usage.
 
+Check sourceContinuity separately before comparing runs. It compares the
+preceding checkpoint's indexed gradedSource (relative to the run) with the
+first indexed attempt's startingFiles, not its assets or a retry. The tree
+digests cover names, bytes, modes and links. Expect matched; withhold a
+handoff with mismatch or unavailable evidence. Null means the first checkpoint
+or no line-driven work indicated. Comparing retained trees does not prove what ran.
+
 quality summarizes the pinned scb-check report over normal grades. Each
 metric gives its mean fraction and contributing checkpoint count. Erosion
 and verbosity use the scorer's ratios; astGrep and clone divide separate
