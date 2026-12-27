@@ -140,7 +140,7 @@ for (const path of JSON.parse(process.env.PROTECTED)) {
   }
 });
 
-test("AC-2: private siblings work only during the guarded command, including a nonzero exit", async () => {
+test("AC-2: the evaluator can read private sibling output after the command, including a nonzero exit", async () => {
   const { work, session, active, other } = setup();
   const guard = join(work, "guard");
   const snapshot = join(work, "snapshot");
@@ -158,11 +158,11 @@ test("AC-2: private siblings work only during the guarded command, including a n
     writeFileSync(join(active, "input"), "source");
     const before = readFileSync(wrapped.audit);
     for (const code of [7, 0]) {
-      const status = await withPrivateFixtureParent([active], async grants => {
+      const { result: status, siblingOutputs } = await withPrivateFixtureParent([active], async grants => {
         const child = spawnSync(guard, [scratch, ...grants.flatMap(p => ["--fixture", p]), "/bin/sh", "-ec", `
           test "$PWD" = "$1"
+          test ! -e "$1-output" && test ! -e "$2" && test ! -e "$3" || exit 21
           mkdir "$1-output"
-          test ! -e "$2" && test ! -e "$3" || exit 21
           cp input "$1-output/result"
           cp "$1-output/result" "result-$6"
           if (echo unexpected >> "$4") 2>/dev/null; then exit 22; fi
@@ -176,8 +176,10 @@ test("AC-2: private siblings work only during the guarded command, including a n
         return child.status;
       });
       expect(status).toBe(code);
+      expect(siblingOutputs).toBe(1);
       expect(readFileSync(join(active, "result-" + code), "utf8")).toBe("source");
-      expect(existsSync(sibling)).toBe(false);
+      expect(readFileSync(join(sibling, "result"), "utf8")).toBe("source");
+      rmSync(sibling, { recursive: true });
       expect(readFileSync(otherFile, "utf8")).toBe("protected");
       expect(readFileSync(sentinel, "utf8")).toBe("original");
       expect(readFileSync(wrapped.audit)).toEqual(before);
@@ -200,6 +202,31 @@ test("AC-2: private siblings work only during the guarded command, including a n
     expect(readFileSync(sentinel, "utf8")).toBe("original");
   } finally {
     closeSync(shared);
+    rmSync(work, { recursive: true, force: true });
+  }
+});
+
+test("AC-2: sibling handoff cannot overwrite another entry or introduce links or pytest names", async () => {
+  const { work, active, other } = setup();
+  try {
+    const output = active + "-output";
+    mkdirSync(output);
+    for (const target of [output, other, active + "-extra0", active + "-current"]) {
+      await expect(withPrivateFixtureParent([active], async () => {
+        mkdirSync(target);
+        writeFileSync(join(target, "file"), "unexpected");
+      })).rejects.toThrow("Unsafe sibling");
+      expect(existsSync(join(target, "file"))).toBe(false);
+    }
+    await expect(withPrivateFixtureParent([active], async () => {
+      mkdirSync(active + ".result");
+      symlinkSync(other, active + ".result/link");
+    })).rejects.toThrow("Unsafe sibling");
+    expect(existsSync(active + ".result")).toBe(false);
+    expect(existsSync(output)).toBe(true);
+    expect(existsSync(other)).toBe(true);
+    expect(existsSync(active)).toBe(true);
+  } finally {
     rmSync(work, { recursive: true, force: true });
   }
 });

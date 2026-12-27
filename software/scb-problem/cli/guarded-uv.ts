@@ -29,7 +29,7 @@ type AuditStart =
 type AuditEntry =
   | AuditStart
   | { id: string; event: "checked"; status: number; project?: string; explicitProject?: true; implicitProject?: true;
-      fixtureCount?: number; privateTmp?: true; privateFixtureParent?: true;
+      fixtureCount?: number; privateTmp?: true; privateFixtureParent?: true; siblingOutputs?: number;
       setupException?: "missing-optional-requirements" | "existing-project" };
 
 const maxBuffer = 32 * 1024 * 1024;
@@ -377,7 +377,7 @@ async function forward(config: GuardConfig, configPath: string, args: string[]) 
   const checked = {
     id, event: "checked" as const, status, ...(fixtures.length ? { fixtureCount: fixtures.length } : {}),
     ...(phase === "submission" && config.privateTmp ? { privateTmp: true as const } : {}),
-    ...(config.privateTmp && fixtures.length ? { privateFixtureParent: true as const } : {}),
+    ...(config.privateTmp && fixtures.length ? { privateFixtureParent: true as const, siblingOutputs: result.siblingOutputs } : {}),
   };
   if (phase === "setup" && isMissingOptionalRequirements(args, receipt, stderr, config.snapshot, project)) {
     record({ ...checked, setupException: "missing-optional-requirements" });
@@ -415,10 +415,11 @@ async function runGuarded(config: GuardConfig, configPath: string, args: string[
     PATH: process.env.PATH?.split(delimiter).slice(1).join(delimiter),
   }, preserveCwd ? parentCwd : project, grants, phase === "submission" && config.privateTmp);
   const launch = (grants: string[]) => streamSubmission(command(grants));
-  const { receipt, stderr } = phase !== "submission" ? invokeGuard(command([]))
-    : config.privateTmp ? await withPrivateFixtureParent(fixtures, launch) : await launch(fixtures);
-  writeSync(2, stderr);
-  return { receipt, stderr, fixtures, project, invocation, implicitLaunch };
+  const { result, siblingOutputs } = phase === "submission" && config.privateTmp
+    ? await withPrivateFixtureParent(fixtures, launch)
+    : { result: phase === "submission" ? await launch(fixtures) : invokeGuard(command([])), siblingOutputs: 0 };
+  writeSync(2, result.stderr);
+  return { ...result, siblingOutputs, fixtures, project, invocation, implicitLaunch };
 }
 
 function requireDenied(path: string, flags: string): void {

@@ -70,11 +70,15 @@ Then("those commands also create and read back sibling output in a private paren
     readbacks.add(token);
   }
   assert.equal(readbacks.size, this.tests.length);
+  this.readbackCount = readbacks.size;
+});
+
+Then("the grader confirms delivery of each sibling directory to the evaluator", function () {
   const audit = readFileSync(join(this.root, "grade/uv-guard.jsonl"), "utf8").trim().split("\n").map(line => JSON.parse(line));
   const launches = audit.filter(e => e.phase === "submission");
-  assert.equal(launches.length, readbacks.size);
+  assert.equal(launches.length, this.readbackCount);
   for (const { id } of launches) {
-    assert.ok(audit.some(e => e.id === id && e.event === "checked" && e.privateFixtureParent && e.privateTmp && e.status === 0));
+    assert.ok(audit.some(e => e.id === id && e.event === "checked" && e.privateFixtureParent && e.privateTmp && e.status === 0 && e.siblingOutputs === 1));
   }
 });
 

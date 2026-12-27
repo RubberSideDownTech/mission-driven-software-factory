@@ -1,6 +1,6 @@
 import {
   closeSync, constants, fstatSync, lstatSync, mkdirSync, mkdtempSync, openSync,
-  realpathSync, renameSync, rmdirSync, rmSync,
+  readdirSync, realpathSync, renameSync, rmdirSync,
 } from "node:fs";
 import { basename, dirname, join } from "node:path";
 
@@ -18,12 +18,37 @@ function restoreFixtures(inputs: Fixture[], view: string, shared: string) {
   }
 }
 
+function checkOutputTree(directory: string) {
+  for (const name of readdirSync(directory)) {
+    const path = join(directory, name);
+    const entry = lstatSync(path);
+    if (entry.isDirectory()) checkOutputTree(path);
+    else if (!entry.isFile() || entry.nlink !== 1) throw new Error("Unsafe sibling output entry");
+  }
+}
+
+function deliverOutputs(inputs: Fixture[], view: string, shared: string) {
+  const names = readdirSync(view);
+  const reserved = new Set(readdirSync(shared));
+  for (const name of names) {
+    const path = join(view, name);
+    const derived = inputs.some(input => name.startsWith(input.name) && /^[._-].+/.test(name.slice(input.name.length)));
+    if (!derived || /(?:[0-9]|current)$/.test(name) || reserved.has(name) || !lstatSync(path).isDirectory()) {
+      throw new Error("Unsafe sibling output directory");
+    }
+    checkOutputTree(path);
+  }
+  for (const name of names) renameSync(join(view, name), join(shared, name));
+  return names.length;
+}
+
 async function presentSession<T>(session: string, inputs: Fixture[], run: (grants: string[]) => Promise<T>) {
   const staging = mkdtempSync(join(dirname(session), ".scb-command-"));
   const shared = join(staging, "shared");
   const view = join(staging, "private");
   mkdirSync(view, { mode: 0o700 });
   const moved: Fixture[] = [];
+  let result: T;
   renameSync(session, shared);
   try {
     for (const input of inputs) {
@@ -32,7 +57,7 @@ async function presentSession<T>(session: string, inputs: Fixture[], run: (grant
     }
     renameSync(view, session);
     try {
-      return await run([session]);
+      result = await run([session]);
     } finally {
       renameSync(session, view);
     }
@@ -42,13 +67,15 @@ async function presentSession<T>(session: string, inputs: Fixture[], run: (grant
     } finally {
       renameSync(shared, session);
     }
-    rmSync(view, { recursive: true });
-    rmdirSync(staging);
   }
+  const siblingOutputs = deliverOutputs(inputs, view, session);
+  rmdirSync(view);
+  rmdirSync(staging);
+  return { result, siblingOutputs };
 }
 
 export async function withPrivateFixtureParent<T>(fixtures: string[], run: (grants: string[]) => Promise<T>) {
-  if (!fixtures.length) return run([]);
+  if (!fixtures.length) return { result: await run([]), siblingOutputs: 0 };
   const session = dirname(fixtures[0]);
   const inputs: Fixture[] = [];
   try {

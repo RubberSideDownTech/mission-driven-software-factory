@@ -9,4 +9,5 @@ Feature: Grade a program that uses a fixed temporary file
     When the offline Fabro grader evaluates it without a doer
     Then multiple commands independently create and read back the file without overwriting a previous command's file
     And those commands also create and read back sibling output in a private parent
+    And the grader confirms delivery of each sibling directory to the evaluator
     And the grader reports the program failures and confirms removal
