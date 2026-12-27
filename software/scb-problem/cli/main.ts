@@ -176,8 +176,10 @@ its active test directories. The evaluator keeps their contents and
 can read new sibling output directories named from a test directory
 plus a dot, dash or underscore and a suffix of ASCII letters, dots,
 dashes or underscores. No "current" ending or existing name. Use
-UTF-8 names and regular files and directories only, no links. Other sibling output stops grading. Later submission
-commands do not inherit sibling output.
+UTF-8 names and regular files and directories only, no links. Other
+sibling output stops grading. Do not rely on siblings persisting or
+disappearing: commands with selected directories get a fresh parent;
+those without a selection may still read earlier output.
 It is not a general sandbox. Use the guard from the same revision as this CLI.
 TMPDIR must be writable and outside --source and --output.
 Provide scb-check 0.1.3 in SCB_CHECK_VENV (default: SCB_ROOT/.venv).
