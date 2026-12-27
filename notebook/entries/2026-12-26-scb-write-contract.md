@@ -31,3 +31,17 @@ The unprivileged grader could not set up a user mapping. Instead, the supervisor
 **Updated partial reference:** adding these six to the earlier 188 gives 194 of 196 checkpoints across 36 problems: 26 strict, 42 isolated and 112 core. One sibling-write measurement remains withheld. One implementation is unavailable. These grades span different conditions. Do not use them as a uniform comparison with the leaderboard or a new workflow.
 
 To retrace the result, use the private 27 December temporary-file repair record. Match the six sealed inputs against the original roster and the held grades. Compare the native outcomes by test identity, including unchanged failures, and check the guard receipts and scorer reports. Each grade ran on a separate offline worker. Fabro confirmed removal for all six. We did not independently verify provider inventory or lifetime enforcement.
+
+## 27 December: A file has to survive until the test reads it
+
+We revisited the last withheld grade. The program chose a directory beside its test directory. We expected a private parent to let the program create the output. We did not know whether either affected test would pass.
+
+**Our first repair failed.** The two permission errors disappeared at `c6bfd43`, but the score stayed at 285/304. We had deleted the output as soon as the program exited. One test then found nothing at the expected path and the other could not open the file. Counting permission errors or comparing pass totals alone would have missed the problem.
+
+At `8f51374` the program still had no write grant to the shared parent. The [guard](../../software/scb-problem/cli/fixture-parent.ts) handed two new directories to the evaluator after the commands returned. **Both affected tests passed.** Core rose from 3/4 to 4/4 and functionality from 49/54 to 50/54. The other 302 outcomes stayed the same. At 287/304 this checkpoint earned a core solve, not an isolated or strict solve.
+
+We used the same sealed submission and historical offline package, with no new implementation. We checked collection, test identities, tool settings and quality scores against the held grade. To retrace the result, compare the two private 27 December sibling diagnostics with that grade, including the failure details, guard records and removal receipts. Keep the first diagnostic out of the reference.
+
+The [local check](../../software/scb-problem/cli/fixture-writes.spec.ts) now reads the file **after** the command returns and rejects conflicting names and links. The initial live control also exposed a check that missed abbreviated output. We corrected the check and replayed its assertions on the retained report. The [expanded live control](../../software/scb-problem/fabro-grade/private-tmp.feature) then passed at `8f51374`, with 37 sibling handoffs. Fabro confirmed removal for both controls and both grades. This supports the [documented serial case](../../software/scb-problem/fabro-grade/deployment.md), not shared writes or persistence between submission commands.
+
+**Calibration coverage: 195 of 196 checkpoints, all 36 problems.** We now have a measurement for every implementation produced: 26 strict, 42 isolated and 113 core solves, with 22,999 of 32,191 test outcomes passing. One implementation was unavailable and has no grade. The measurements still span different conditions. Use them to investigate failures, not as a uniform control for a new workflow.
