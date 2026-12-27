@@ -32,4 +32,7 @@ Feature: Stop before advancing on a missing grade or worker release
       | stage                    | state       |
       | native evaluation        | not written |
       | environment verification | retained    |
-      | rejection recording      | retained    |
+      | cleanup after rejection  | retained    |
+      | incomplete audit copy    | retained    |
+      | incomplete rejected copy | retained    |
+      | incomplete verified copy | retained    |

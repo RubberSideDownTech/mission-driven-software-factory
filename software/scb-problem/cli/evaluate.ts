@@ -2,10 +2,10 @@ import { execFileSync, spawnSync } from "node:child_process";
 import {
   accessSync, chmodSync, closeSync, constants, copyFileSync, lstatSync,
   mkdirSync, mkdtempSync, openSync, readFileSync, readdirSync, realpathSync,
-  rmSync, statSync, writeFileSync,
+  renameSync, rmSync, statSync, unlinkSync, writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { delimiter, dirname, join } from "node:path";
+import { basename, delimiter, dirname, join } from "node:path";
 import { reconcileInventory } from "../../scb-analysis/inventory.ts";
 import { evaluatorRevision } from "../../scb-analysis/pins.ts";
 import { asObject } from "../../scb-analysis/reconstruction.ts";
@@ -133,22 +133,18 @@ function runLogged(
   }
 }
 
-function preserveReport(from: string, to: string): void {
-  if (exists(from) && lstatSync(from).isFile()) copyFileSync(from, to, constants.COPYFILE_EXCL);
-}
-
 const evaluationPrefix = "scb-evaluate-";
 
-function preserveNativeReports(nativeOutput: string, destination: string, interruptedGrade?: string) {
-  if (!exists(nativeOutput) || !lstatSync(nativeOutput).isDirectory()) return;
-  function copy(directory: string, name: string) {
-    const target = join(destination, name);
-    if (interruptedGrade && (exists(target) || exists(join(interruptedGrade, name)))) return;
-    preserveReport(join(directory, name), target);
-  }
+function regularFile(path: string) {
+  return exists(path) && lstatSync(path).isFile();
+}
+
+function nativeReports(nativeOutput: string) {
+  if (!exists(nativeOutput) || !lstatSync(nativeOutput).isDirectory()) return [];
+  const files = [join(nativeOutput, "evaluation.json")];
   const reports = join(nativeOutput, "evaluation");
-  if (exists(reports) && lstatSync(reports).isDirectory()) copy(reports, "report.json");
-  copy(nativeOutput, "evaluation.json");
+  if (exists(reports) && lstatSync(reports).isDirectory()) files.push(join(reports, "report.json"));
+  return files.filter(regularFile);
 }
 
 export function retainInterruptedEvaluation(workerRoot: string) {
@@ -158,12 +154,17 @@ export function retainInterruptedEvaluation(workerRoot: string) {
     .filter(entry => entry.isDirectory() && entry.name.startsWith(evaluationPrefix));
   if (pending.length !== 1) return;
   const work = join(workerRoot, pending[0].name);
-  const audit = join(output, "uv-guard.jsonl");
-  if (!exists(audit)) preserveReport(join(work, "uv-guard.jsonl"), audit);
+  const audit = join(work, "uv-guard.jsonl");
+  if (regularFile(audit)) renameSync(audit, join(output, "uv-guard.jsonl"));
   const diagnostics = join(output, "diagnostics");
   if (!exists(diagnostics)) mkdirSync(diagnostics, { mode: 0o700 });
   if (!lstatSync(diagnostics).isDirectory()) return;
-  preserveNativeReports(join(work, "eval"), diagnostics, output);
+  for (const report of nativeReports(join(work, "eval"))) {
+    const name = basename(report);
+    renameSync(report, join(diagnostics, name));
+    const interruptedCopy = join(output, name);
+    if (regularFile(interruptedCopy)) unlinkSync(interruptedCopy);
+  }
 }
 
 export function retainEvaluation(nativeOutput: string, output: string, guard: { audit: string; verify(): void }) {
@@ -176,8 +177,10 @@ export function retainEvaluation(nativeOutput: string, output: string, guard: { 
     writeFileSync(join(destination, "rejection.txt"), message(error) + "\n", { flag: "wx" });
     throw error;
   } finally {
-    preserveReport(guard.audit, join(output, "uv-guard.jsonl"));
-    preserveNativeReports(nativeOutput, destination);
+    if (regularFile(guard.audit)) copyFileSync(guard.audit, join(output, "uv-guard.jsonl"), constants.COPYFILE_EXCL);
+    for (const report of nativeReports(nativeOutput)) {
+      copyFileSync(report, join(destination, basename(report)), constants.COPYFILE_EXCL);
+    }
   }
 }
 

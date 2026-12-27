@@ -93,6 +93,18 @@ Given("a controlled evaluator that stalls during {string} after writing its guar
     if (${stage === "native evaluation"}) stall();
     writeFileSync(native + "/evaluation.json", "unverified verdict");
     if (${stage === "environment verification"}) retainEvaluation(native, "grade", { audit, verify: stall });
+    if (${stage === "incomplete audit copy"}) {
+      writeFileSync("grade/uv-guard.jsonl", "launch");
+      stall();
+    }
+    if (${stage === "incomplete rejected copy" || stage === "incomplete verified copy"}) {
+      const destination = ${stage === "incomplete rejected copy"} ? "grade/diagnostics" : "grade";
+      mkdirSync(destination, { recursive: true });
+      writeFileSync("grade/uv-guard.jsonl", "launch records");
+      writeFileSync(destination + "/report.json", "observed tests");
+      writeFileSync(destination + "/evaluation.json", "unverified");
+      stall();
+    }
     try {
       retainEvaluation(native, "grade", { audit, verify() { throw new Error("rejected"); } });
     } catch {
