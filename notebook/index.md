@@ -25,7 +25,9 @@ The dated notes preserve questions and sources from before publication. The Dece
 | What can the factory repo bootstrap for Roam? | [Compatibility, live configuration checks and the first owner sign-in](entries/2026-12-24-roam-bootstrap.md) |
 | Can Roam coordinate work on separate machines? | [Isolation, recovery and idle costs](entries/2026-12-23-roam-control-plane.md) · [Proposed two-device rehearsal](experiments/roam-remote-workspace.md) |
 | Is a persistent Roam controller with replaceable workers viable? | [Session conclusion](entries/2026-12-24-roam-decision.md#session-conclusion-which-part-is-viable) · [One-setup handoff and costs at one, five and ten environments](entries/2026-12-24-roam-decision.md) |
+| How should a new session use Pi Roam for factory work? | [One failure, two reports and what must survive a change of controller](entries/2026-12-27-roam-handoff.md) |
 | What should Roam coordinate, and who can authorize it? | [Claude trial, controller isolation and factory upgrades](entries/2026-12-24-roam-authority.md) |
+| Can a client agent use more machines than intended? | [Private workspaces, inherited grants and missing rules](entries/2026-12-27-roam-grants.md) |
 | What would prove the factory can run without my workstation? | [Browser preflight](entries/2026-12-24-roam-cloud-trial.md) · [Cloud acceptance checks](experiments/roam-cloud-factory.md) · [What a restart and passing tests missed](entries/2026-12-24-roam-offline-rehearsal.md) |
 | Which Daytona should we use? | [Roam experiments on v2 (.com); existing Fabro and SCB runs on v0 (.io)](entries/2026-12-24-roam-daytona.md) |
 | Can we recover work after deleting a worker? | [Trial plan](experiments/roam-daytona-v2.md) · [Restored edit, regional placement and cost](entries/2026-12-24-roam-worker-recovery.md) |
@@ -38,6 +40,8 @@ The dated notes preserve questions and sources from before publication. The Dece
 | Who or what should do a check? | [Choosing compute](entries/2026-12-14-choosing-compute.md) · [Helping the writer or the reviewer?](entries/2026-12-19-specification-effectiveness.md) |
 | What must survive a rewrite? | [Find a counterexample](entries/2026-12-14-properties-and-counterexamples.md) · [Stories as changes](entries/2026-12-14-stories-as-deltas.md) · [Compare regeneration approaches](entries/2026-12-14-stories-and-regeneration.md) |
 | Which handoff should we automate? | [Trace a correction](entries/2026-12-19-reconstructing-agent-work.md) · [Challenge the timeline](entries/2026-12-17-evidence-assisted-eventstorming.md) · [When does an event warrant work?](entries/2026-12-17-event-driven-software-factory.md) |
+| Did a retry start new work? | [What survived a restart and what a request ID missed](entries/2026-12-27-roam-retries.md) |
+| Can an agent assemble a reliable handoff? | [The word counter that wasn’t a gate](entries/2026-12-27-composing-a-handoff.md) |
 | What would tell us a change helped? | [Decisions, actions and feedback](entries/2026-12-18-decisions-actions-and-feedback.md) · [Knowledge worth reusing](entries/2026-12-19-assembly-line-knowledge.md) |
 
 **Next three documentation changes:** [Do reviews make instructions clearer or just longer?](entries/2026-12-20-review-and-hedging.md) Compare first drafts with the changes reviewers request.
