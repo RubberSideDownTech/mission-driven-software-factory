@@ -35,7 +35,10 @@ function observeEvaluatorStarts(world) {
 set -eu
 printf '%s\\n' "$*" >> ${shellWord(world.ac2Starts)}
 cd ${shellWord(genuineRoot)}
-exec ${shellWord(join(genuineRoot, ".venv/bin/slop-code"))} "$@"
+${shellWord(join(genuineRoot, ".venv/bin/slop-code"))} "$@"
+if test -f "$TMPDIR/uv-private/tmp/ac2-executions"; then
+  cp "$TMPDIR/uv-private/tmp/ac2-executions" ${shellWord(join(world.ac2Workspace, "executions"))}
+fi
 `, { mode: 0o755 });
   world.ac2Env.SCB_CHECK_VENV ??= join(genuineRoot, ".venv");
   world.ac2Env.SCB_ROOT = checkout;
@@ -372,11 +375,30 @@ Then("standalone grading reports a missing offline environment without producing
 
 Given("the submission is already a Python project", function () {
   this.ac2Project = true;
+  writeFileSync(join(this.ac2Source, "did_he_say_jump.py"), `import os
+print("{}")
+with open(os.path.join(os.environ["TMPDIR"], "ac2-executions"), "a") as log:
+    print("ran", file=log)
+`);
   writeFileSync(join(this.ac2Source, "pyproject.toml"), '[project]\nname = "example"\nversion = "1.0"\n');
 });
 
 Given("the requirements file requests a dependency unavailable offline", function () {
   writeFileSync(join(this.ac2Source, "requirements.txt"), "scb-unavailable-fixture==0.0.1\n");
+});
+
+Then("all 11 invocations ran the supplied program to a successful exit in confirmed project environments", function () {
+  const events = guardEvents(this, "./grade1");
+  const starts = events.filter(event => event.event === "start" && event.phase === "submission");
+  assert.equal(starts.length, 11);
+  assert.equal(readFileSync(join(this.ac2Workspace, "executions"), "utf8"), "ran\n".repeat(starts.length));
+  for (const { id } of starts) {
+    const checked = events.find(event => event.event === "checked" && event.id === id);
+    assert.equal(checked.status, 0);
+    assert.ok(checked.project);
+    assert.ok(events.some(event => event.event === "environment" &&
+      event.project === checked.project && event.status === 0));
+  }
 });
 
 Then("the benchmark's project initialization warning is retained", function () {

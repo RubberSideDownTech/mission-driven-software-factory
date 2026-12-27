@@ -89,6 +89,7 @@ Feature: Grade supplied files without a doer (laboratory AC-2)
     And the grading setup and submission runs pass the offline write guard checks
     And the native setup warning and guarded exit for the absent requirements file are retained
     And the benchmark's project initialization warning is retained
+    And all 11 invocations ran the supplied program to a successful exit in confirmed project environments
     And each output identifies the selected target and retains the supplied files unchanged
     And no doer was launched
 

@@ -137,6 +137,35 @@ function preserveReport(from: string, to: string): void {
   if (exists(from) && lstatSync(from).isFile()) copyFileSync(from, to, constants.COPYFILE_EXCL);
 }
 
+const evaluationPrefix = "scb-evaluate-";
+
+function preserveNativeReports(nativeOutput: string, destination: string, interruptedGrade?: string) {
+  if (!exists(nativeOutput) || !lstatSync(nativeOutput).isDirectory()) return;
+  function copy(directory: string, name: string) {
+    const target = join(destination, name);
+    if (interruptedGrade && (exists(target) || exists(join(interruptedGrade, name)))) return;
+    preserveReport(join(directory, name), target);
+  }
+  const reports = join(nativeOutput, "evaluation");
+  if (exists(reports) && lstatSync(reports).isDirectory()) copy(reports, "report.json");
+  copy(nativeOutput, "evaluation.json");
+}
+
+export function retainInterruptedEvaluation(workerRoot: string) {
+  const output = join(workerRoot, "grade");
+  if (!exists(output) || !lstatSync(output).isDirectory()) return;
+  const pending = readdirSync(workerRoot, { withFileTypes: true })
+    .filter(entry => entry.isDirectory() && entry.name.startsWith(evaluationPrefix));
+  if (pending.length !== 1) return;
+  const work = join(workerRoot, pending[0].name);
+  const audit = join(output, "uv-guard.jsonl");
+  if (!exists(audit)) preserveReport(join(work, "uv-guard.jsonl"), audit);
+  const diagnostics = join(output, "diagnostics");
+  if (!exists(diagnostics)) mkdirSync(diagnostics, { mode: 0o700 });
+  if (!lstatSync(diagnostics).isDirectory()) return;
+  preserveNativeReports(join(work, "eval"), diagnostics, output);
+}
+
 export function retainEvaluation(nativeOutput: string, output: string, guard: { audit: string; verify(): void }) {
   let destination = output;
   try {
@@ -148,13 +177,7 @@ export function retainEvaluation(nativeOutput: string, output: string, guard: { 
     throw error;
   } finally {
     preserveReport(guard.audit, join(output, "uv-guard.jsonl"));
-    if (exists(nativeOutput) && lstatSync(nativeOutput).isDirectory()) {
-      const reports = join(nativeOutput, "evaluation");
-      if (exists(reports) && lstatSync(reports).isDirectory()) {
-        preserveReport(join(reports, "report.json"), join(destination, "report.json"));
-      }
-      preserveReport(join(nativeOutput, "evaluation.json"), join(destination, "evaluation.json"));
-    }
+    preserveNativeReports(nativeOutput, destination);
   }
 }
 
@@ -275,7 +298,7 @@ export function evaluate(request: Request, isolated?: (request: Request) => void
     if (isWithin(source, tempRoot) || isWithin(output, tempRoot)) {
       throw new InvalidInput("The grader TMPDIR must be outside --source and --output");
     }
-    work = mkdtempSync(join(tempRoot, "scb-evaluate-"));
+    work = mkdtempSync(join(tempRoot, evaluationPrefix));
     grade(request, source, output, work, () => { retained = output; });
     return { code: 0, text: `Evaluation completed for ${target}. Evidence: ${output}` };
   } catch (error) {

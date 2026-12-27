@@ -1,6 +1,7 @@
 import { spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { retainInterruptedEvaluation } from "../cli/evaluate.ts";
 import { GradeDeadline } from "../cli/experiment-time.ts";
 import { parseWorkRequest } from "../cli/request.ts";
 import { writeGrade } from "./result.ts";
@@ -35,6 +36,7 @@ export async function runEvaluation(evaluationSeconds: number, command: string[]
       child.once("error", (cause: NodeJS.ErrnoException) => resolve(cause.code ?? "spawn failed"));
       child.once("exit", () => resolve(null));
     });
+    if (child.signalCode && env.TMPDIR === root) retainInterruptedEvaluation(root);
     return {
       evaluationSeconds, deadlineFired, elapsedMs: Math.round(performance.now() - started),
       exitCode: child.exitCode, signal: child.signalCode, error,
