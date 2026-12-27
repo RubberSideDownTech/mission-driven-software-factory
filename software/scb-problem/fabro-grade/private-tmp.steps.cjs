@@ -56,16 +56,23 @@ Then("multiple commands independently create and read back the file without over
   assert.doesNotMatch(JSON.stringify(report.tests), /temporary operation failed/);
   const successes = JSON.stringify(report.tests).match(new RegExp(this.marker + " [a-f0-9]{32}", "g"));
   assert.ok(new Set(successes).size >= 2);
-  this.successes = new Set(successes.map(s => s.split(" ")[1]));
   this.tests = report.tests;
 });
 
 Then("those commands also create and read back sibling output in a private parent", function () {
-  const outputs = JSON.stringify(this.tests).match(/sibling [a-f0-9]{32}/g) ?? [];
-  assert.deepEqual(new Set(outputs.map(s => s.split(" ")[1])), this.successes);
+  const readbacks = new Set();
+  for (const test of this.tests) {
+    const diagnostic = JSON.stringify(test);
+    const token = diagnostic.match(/sibling ([a-f0-9]{32})/)?.[1];
+    assert.ok(token, "Missing sibling readback");
+    const markerTail = this.marker.slice(-24);
+    assert.ok(diagnostic.includes(markerTail + " " + token), "Missing corresponding fixed-file readback in abbreviated diagnostic");
+    readbacks.add(token);
+  }
+  assert.equal(readbacks.size, this.tests.length);
   const audit = readFileSync(join(this.root, "grade/uv-guard.jsonl"), "utf8").trim().split("\n").map(line => JSON.parse(line));
   const launches = audit.filter(e => e.phase === "submission");
-  assert.equal(launches.length, this.successes.size);
+  assert.equal(launches.length, readbacks.size);
   for (const { id } of launches) {
     assert.ok(audit.some(e => e.id === id && e.event === "checked" && e.privateFixtureParent && e.privateTmp && e.status === 0));
   }
