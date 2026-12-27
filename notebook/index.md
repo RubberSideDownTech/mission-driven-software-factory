@@ -26,7 +26,7 @@ The dated notes preserve questions and sources from before publication. The Dece
 | Could CI eliminate repeated grader transfers? | [Which image becomes the snapshot?](entries/2026-12-26-scb-image.md) |
 | Did a time limit actually stop grading? | [Late, stopped or never observed?](entries/2026-12-26-scb-time.md) |
 | What survives controller loss? | [Interrupted attempts and ambiguous worker release](entries/2026-12-26-scb-interruption.md) |
-| Does a stopped run need a recovery command? | [Manual handoff with fresh operators](entries/2026-12-26-scb-manual-handoff.md) |
+| Does a stopped run need a recovery command? | [Manual handoff with fresh operators](entries/2026-12-26-scb-manual-handoff.md) · [Whole synthetic trials without worked answers](entries/2026-12-27-scb-handoff.md) |
 | Can an analyst detect a changed archive? | [Identical reports from different evidence](entries/2026-12-26-scb-archive.md) |
 | Who decides whether a setup warning changes a grade? | [Benchmark grading and measurement integrity](entries/2026-12-24-benchmark-grading.md) |
 | Can we trust a decision reviewer’s pass? | [Decision lab: what we measured and where to resume](entries/2026-12-22-decision-lab-handoff.md) |
