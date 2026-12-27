@@ -171,7 +171,9 @@ guard allows writes in private scratch and, for submission runs, existing
 numbered pytest directories identified by the evaluator's arguments or
 working directory. It grants neither their parent nor shared /tmp.
 The Fabro grader sets SCB_PRIVATE_TMP=1 inside its private filesystem:
-each submission command gets fresh /tmp storage, not shared across launches.
+each submission command gets fresh /tmp storage and a private parent for
+its active test directories. Files beside those directories are discarded
+after that command. Files within them remain available to the evaluator.
 It is not a general sandbox. Use the guard from the same revision as this CLI.
 TMPDIR must be writable and outside --source and --output.
 Provide scb-check 0.1.3 in SCB_CHECK_VENV (default: SCB_ROOT/.venv).

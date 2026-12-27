@@ -12,15 +12,36 @@ Given("a synthetic submission that leaves a file at a fixed path under \\/tmp", 
   console.log("Private temporary file probe: " + this.root);
   mkdirSync(join(this.root, "source"));
   this.marker = randomUUID();
-  writeFileSync(join(this.root, "source/cfgpipe.py"), `import pathlib, uuid
+  writeFileSync(join(this.root, "source/cfgpipe.py"), `import pathlib, sys, uuid
 path = pathlib.Path("/tmp/scb-write-check")
 try:
     with path.open("x") as output:
         output.write("${this.marker}")
-    print(path.read_text(), uuid.uuid4().hex)
+    token = uuid.uuid4().hex
+    print(path.read_text(), token)
 except OSError:
     print("temporary operation failed")
 `);
+});
+
+Given("the same program creates an output directory beside its test directory", function () {
+  const file = join(this.root, "source/cfgpipe.py");
+  writeFileSync(file, `
+def test_directory():
+    for value in [".", *sys.argv[1:]]:
+        target = pathlib.Path(value.split("=", 1)[-1]).absolute()
+        for directory in (target, *target.parents):
+            if directory.parent.name.startswith("pytest-") and directory.parent.name[7:].isdigit():
+                return directory
+    raise ValueError("No test directory")
+
+active = test_directory()
+sibling = active.with_name(active.name + "-private-output")
+sibling.mkdir()
+result = sibling / "result"
+result.write_text(token)
+print("sibling", result.read_text())
+`, { flag: "a" });
 });
 
 When("the offline Fabro grader evaluates it without a doer", { timeout: 760000 }, function () {
@@ -35,6 +56,19 @@ Then("multiple commands independently create and read back the file without over
   assert.doesNotMatch(JSON.stringify(report.tests), /temporary operation failed/);
   const successes = JSON.stringify(report.tests).match(new RegExp(this.marker + " [a-f0-9]{32}", "g"));
   assert.ok(new Set(successes).size >= 2);
+  this.successes = new Set(successes.map(s => s.split(" ")[1]));
+  this.tests = report.tests;
+});
+
+Then("those commands also create and read back sibling output in a private parent", function () {
+  const outputs = JSON.stringify(this.tests).match(/sibling [a-f0-9]{32}/g) ?? [];
+  assert.deepEqual(new Set(outputs.map(s => s.split(" ")[1])), this.successes);
+  const audit = readFileSync(join(this.root, "grade/uv-guard.jsonl"), "utf8").trim().split("\n").map(line => JSON.parse(line));
+  const launches = audit.filter(e => e.phase === "submission");
+  assert.equal(launches.length, this.successes.size);
+  for (const { id } of launches) {
+    assert.ok(audit.some(e => e.id === id && e.event === "checked" && e.privateFixtureParent && e.privateTmp && e.status === 0));
+  }
 });
 
 Then("the grader reports the program failures and confirms removal", function () {

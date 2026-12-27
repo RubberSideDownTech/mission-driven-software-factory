@@ -1,4 +1,5 @@
 import { once } from "node:events";
+import { withPrivateFixtureParent } from "./fixture-parent.ts";
 import { buffer } from "node:stream/consumers";
 import { spawn, spawnSync } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
@@ -28,7 +29,7 @@ type AuditStart =
 type AuditEntry =
   | AuditStart
   | { id: string; event: "checked"; status: number; project?: string; explicitProject?: true; implicitProject?: true;
-      fixtureCount?: number; privateTmp?: true;
+      fixtureCount?: number; privateTmp?: true; privateFixtureParent?: true;
       setupException?: "missing-optional-requirements" | "existing-project" };
 
 const maxBuffer = 32 * 1024 * 1024;
@@ -355,47 +356,28 @@ async function streamSubmission({ file, command, cwd, env }: ReturnType<typeof g
   return { receipt: checked?.stdout.length === 0 ? checked : null, stderr: Buffer.alloc(0) };
 }
 
-async function runSubmission(config: GuardConfig, command: ReturnType<typeof guardCommand>) {
-  const release = acquireTmp(config);
-  try {
-    return await streamSubmission(command);
-  } finally {
-    release();
-  }
-}
-
 async function forward(config: GuardConfig, configPath: string, args: string[]) {
   const record = (entry: AuditEntry) => appendFileSync(config.audit, `${JSON.stringify(entry)}\n`);
   const id = randomUUID();
   const phase = phaseFor(args);
   record(phase === "setup" ? { id, event: "start", phase, args } : { id, event: "start", phase });
-  const parentCwd = process.cwd();
-  const { directories: fixtures, preserveCwd } = phase === "submission"
-    ? fixtureAccess(dirname(configPath), parentCwd, args)
-    : { directories: [], preserveCwd: false };
-  const implicitLaunch = phase === "submission" && !projectSelector(args, process.env.UV_PROJECT);
-  const invocation = projectInvocation(args, config.snapshot, (target, requireSetup) =>
-    projectDirectory(config, configPath, target, "run", requireSetup), process.env.UV_PROJECT,
-    implicitLaunch ? required => implicitProject(config, configPath, parentCwd, required) : undefined);
-  const project = phase === "metrics" ? parentCwd : implicitLaunch && invocation.project
-    ? invocation.project : projectDirectory(config, configPath, parentCwd, args[0]);
-  const command = guardCommand(config, configPath, invocation.args, {
-    ...process.env,
-    ...(invocation.project && process.env.UV_PROJECT !== undefined ? { UV_PROJECT: invocation.project } : {}),
-    ...(implicitLaunch && preserveCwd ? { UV_PROJECT: project } : {}),
-    PATH: process.env.PATH?.split(delimiter).slice(1).join(delimiter),
-  }, preserveCwd ? parentCwd : project, fixtures, phase === "submission" && config.privateTmp);
-  const { receipt, stderr } = phase === "submission"
-    ? await runSubmission(config, command) : invokeGuard(command);
-  writeSync(2, stderr);
-  if (!receipt) {
+  const release = phase === "submission" ? acquireTmp(config) : () => {};
+  let result;
+  try {
+    result = await runGuarded(config, configPath, args, phase);
+  } finally {
+    release();
+  }
+  if (!result.receipt) {
     writeSync(2, "The offline uv write guard did not confirm protected execution\n");
     return 120;
   }
+  const { receipt, stderr, fixtures, project, invocation, implicitLaunch } = result;
   const { status, stdout } = receipt;
   const checked = {
     id, event: "checked" as const, status, ...(fixtures.length ? { fixtureCount: fixtures.length } : {}),
     ...(phase === "submission" && config.privateTmp ? { privateTmp: true as const } : {}),
+    ...(config.privateTmp && fixtures.length ? { privateFixtureParent: true as const } : {}),
   };
   if (phase === "setup" && isMissingOptionalRequirements(args, receipt, stderr, config.snapshot, project)) {
     record({ ...checked, setupException: "missing-optional-requirements" });
@@ -413,6 +395,30 @@ async function forward(config: GuardConfig, configPath: string, args: string[]) 
   }
   writeSync(1, stdout);
   return status;
+}
+
+async function runGuarded(config: GuardConfig, configPath: string, args: string[], phase: Phase) {
+  const parentCwd = process.cwd();
+  const { directories: fixtures, preserveCwd } = phase === "submission"
+    ? fixtureAccess(dirname(configPath), parentCwd, args)
+    : { directories: [], preserveCwd: false };
+  const implicitLaunch = phase === "submission" && !projectSelector(args, process.env.UV_PROJECT);
+  const invocation = projectInvocation(args, config.snapshot, (target, requireSetup) =>
+    projectDirectory(config, configPath, target, "run", requireSetup), process.env.UV_PROJECT,
+    implicitLaunch ? required => implicitProject(config, configPath, parentCwd, required) : undefined);
+  const project = phase === "metrics" ? parentCwd : implicitLaunch && invocation.project
+    ? invocation.project : projectDirectory(config, configPath, parentCwd, args[0]);
+  const command = (grants: string[]) => guardCommand(config, configPath, invocation.args, {
+    ...process.env,
+    ...(invocation.project && process.env.UV_PROJECT !== undefined ? { UV_PROJECT: invocation.project } : {}),
+    ...(implicitLaunch && preserveCwd ? { UV_PROJECT: project } : {}),
+    PATH: process.env.PATH?.split(delimiter).slice(1).join(delimiter),
+  }, preserveCwd ? parentCwd : project, grants, phase === "submission" && config.privateTmp);
+  const launch = (grants: string[]) => streamSubmission(command(grants));
+  const { receipt, stderr } = phase !== "submission" ? invokeGuard(command([]))
+    : config.privateTmp ? await withPrivateFixtureParent(fixtures, launch) : await launch(fixtures);
+  writeSync(2, stderr);
+  return { receipt, stderr, fixtures, project, invocation, implicitLaunch };
 }
 
 function requireDenied(path: string, flags: string): void {

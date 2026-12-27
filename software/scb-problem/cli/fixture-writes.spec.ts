@@ -1,11 +1,12 @@
 import { expect, test } from "bun:test";
 import { execFileSync, spawnSync } from "node:child_process";
 import {
-  existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, symlinkSync, unlinkSync, writeFileSync,
+  closeSync, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, renameSync, rmSync, symlinkSync, unlinkSync, writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { fixtureAccess, prepareGuardedUv } from "./guarded-uv.ts";
+import { withPrivateFixtureParent } from "./fixture-parent.ts";
 
 function setup() {
   const work = mkdtempSync(join(tmpdir(), "guarded-writes-"));
@@ -135,6 +136,70 @@ for (const path of JSON.parse(process.env.PROTECTED)) {
     expect(rejected.stderr.toString()).toContain("Invalid pytest fixture");
     expect(() => wrapped.verify()).toThrow("did not complete guarded uv execution");
   } finally {
+    rmSync(work, { recursive: true, force: true });
+  }
+});
+
+test("AC-2: private siblings work only during the guarded command, including a nonzero exit", async () => {
+  const { work, session, active, other } = setup();
+  const guard = join(work, "guard");
+  const snapshot = join(work, "snapshot");
+  const scratch = join(work, "scratch");
+  const shared = openSync(session, "r");
+  try {
+    mkdirSync(snapshot);
+    mkdirSync(scratch);
+    const wrapped = prepare(work, snapshot, guard, "/bin/true");
+    const sibling = active + "-output";
+    const otherFile = join(other, "file");
+    const sentinel = join(session, "untouched");
+    writeFileSync(otherFile, "protected");
+    writeFileSync(sentinel, "original");
+    writeFileSync(join(active, "input"), "source");
+    const before = readFileSync(wrapped.audit);
+    for (const code of [7, 0]) {
+      const status = await withPrivateFixtureParent([active], async grants => {
+        const child = spawnSync(guard, [scratch, ...grants.flatMap(p => ["--fixture", p]), "/bin/sh", "-ec", `
+          test "$PWD" = "$1"
+          mkdir "$1-output"
+          test ! -e "$2" && test ! -e "$3" || exit 21
+          cp input "$1-output/result"
+          cp "$1-output/result" "result-$6"
+          if (echo unexpected >> "$4") 2>/dev/null; then exit 22; fi
+          if (echo unexpected >> "$5/file") 2>/dev/null; then exit 23; fi
+          test "$(cat /proc/self/fd/3/untouched)" = original
+          if (echo unexpected > /proc/self/fd/3/new) 2>/dev/null; then exit 24; fi
+          exit "$6"
+        `, "check", active, other, sentinel, wrapped.audit, snapshot, String(code)],
+        { cwd: active, env: { PATH: "/usr/bin:/bin" }, stdio: ["ignore", "pipe", "pipe", shared] });
+        expect(child.stderr.toString()).toBe("");
+        return child.status;
+      });
+      expect(status).toBe(code);
+      expect(readFileSync(join(active, "result-" + code), "utf8")).toBe("source");
+      expect(existsSync(sibling)).toBe(false);
+      expect(readFileSync(otherFile, "utf8")).toBe("protected");
+      expect(readFileSync(sentinel, "utf8")).toBe("original");
+      expect(readFileSync(wrapped.audit)).toEqual(before);
+      expect(existsSync(join(snapshot, "file"))).toBe(false);
+    }
+    await expect(withPrivateFixtureParent([active, other], async () => {
+      expect(readFileSync(otherFile, "utf8")).toBe("protected");
+      mkdirSync(sibling);
+      throw new Error("lost command");
+    })).rejects.toThrow("lost command");
+    expect(existsSync(sibling)).toBe(false);
+    expect(readFileSync(sentinel, "utf8")).toBe("original");
+    expect(readFileSync(otherFile, "utf8")).toBe("protected");
+    expect(readFileSync(join(active, "input"), "utf8")).toBe("source");
+    await expect(withPrivateFixtureParent([active], async () => {
+      renameSync(active, sibling);
+      mkdirSync(active);
+    })).rejects.toThrow("Active fixture replaced");
+    expect(readFileSync(otherFile, "utf8")).toBe("protected");
+    expect(readFileSync(sentinel, "utf8")).toBe("original");
+  } finally {
+    closeSync(shared);
     rmSync(work, { recursive: true, force: true });
   }
 });
