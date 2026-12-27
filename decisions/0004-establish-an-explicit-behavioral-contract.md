@@ -10,6 +10,8 @@ Drawing on [Chad Fowler’s work on regenerative software](../domain/references.
 
 Agree on observable behavior before implementation. Express each promise as an independently verifiable [acceptance criterion](../domain/glossary.md#story-writing). The [doer and independent reviewer](../domain/glossary.md#regulated-execution--control) use the same agreed revision throughout an implementation attempt.
 
+Where a capability creates lasting obligations, agree on what must happen to those obligations when the capability is changed, replaced or withdrawn. For example, a store may stop accepting new pickup orders at noon while still letting customers collect orders accepted before noon.
+
 Tests provide evidence against the contract; they do not define it. When a test and the implementation disagree, compare both with the agreed promise. Correct the mismatch rather than weakening the promise to get a pass.
 
 If the intended behavior changes, obtain human agreement on the revised contract separately. Preserve the earlier target and identify which revision each result assessed. Reassess affected promises rather than carrying a pass forward automatically.
