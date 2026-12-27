@@ -1,5 +1,5 @@
 # Distinguish an SCB experiment’s targets from its limits — c9cb5a9b-2ac2-4f0a-a4d2-e8f75a9c293d
-Status: Proposed
+Status: In progress
 Source: During SCB hardening the operator asked to keep useful observations when an experiment misses a target without exceeding authorized resources.
 
 ## Outcome

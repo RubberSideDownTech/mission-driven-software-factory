@@ -4,7 +4,7 @@ We want to help mission teams learn whether software improves outcomes for peopl
 
 Start with [the SCB laboratory](../software/scb-problem/README.md) and [one doer](../software/available-assembly-lines/plain-doer/README.md). The [first experiment](experiments/commission-scb-lab.md) checks whether a fresh analyst can reconstruct a trial before we publish a baseline.
 
-**Next decision:** Can we trust the report after a clean rebuild? Start with the [SCB commissioning handoff](entries/2026-12-22-scb-commissioning.md) and the [operator walkthrough](entries/2026-12-19-steel-thread.md).
+**Next decision:** Which failures in the [partial calibration](entries/2026-12-26-scb-regrade.md) warrant a change to the way we build software? Start with the existing evidence. The [live checks](entries/2026-12-27-scb-readiness.md) did not establish readiness for a new comparison.
 
 ## What we learned before publication
 
