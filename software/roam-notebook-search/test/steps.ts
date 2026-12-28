@@ -42,6 +42,7 @@ let cue: string | undefined;
 When('a fresh session receives its first request', async () => { cue = await discover(session); });
 Then('it sees a notebook search tool with a cue to search before asking a person', () => {
   assert.match(cue ?? '', /before asking a person/i);
+  assert.match(cue ?? '', /ask directly for the missing fact/i);
 });
 When('it asks {string}', async (question: string) => {
   const reply = await query(session, question);
