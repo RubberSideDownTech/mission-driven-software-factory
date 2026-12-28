@@ -4,10 +4,13 @@ import { dirname, join, resolve as absolute } from 'node:path';
 
 export type Page = { path: string; text: string };
 export type Source = 'current' | 'main';
-export type Snapshot = { sources: Source[] } & (
-  | { commit: string; pages: Page[] }
-  | { commit?: string; pages?: never }
-);
+type Pages = readonly [Page, ...Page[]];
+export type Readable = { commit: string; pages: Pages };
+type Resolved = Readable | { commit: string; pages?: never };
+type Snapshot = Resolved | { commit?: never; pages?: never };
+export type Comparison =
+  | readonly [Resolved & { sources: readonly ['current', 'main'] }]
+  | readonly [Snapshot & { sources: readonly ['current'] }, Snapshot & { sources: readonly ['main'] }];
 
 const maxBytes = 8 * 1024 * 1024;
 const hash = /^[0-9a-f]{40}(?:[0-9a-f]{24})?$/;
@@ -33,7 +36,7 @@ async function resolve(git: Git, ref: 'HEAD' | 'refs/heads/main') {
   return commit;
 }
 
-async function pagesAt(git: Git, commit: string): Promise<Page[]> {
+async function pagesAt(git: Git, commit: string): Promise<Pages> {
   const files = await git(['ls-tree', '-z', commit, '--', 'notebook/index.md', 'notebook/entries/', 'notebook/experiments/']);
   const paths = new Map<string, string>();
   for (const row of decoder.decode(files).split('\0').filter(Boolean)) {
@@ -64,7 +67,9 @@ async function pagesAt(git: Git, commit: string): Promise<Page[]> {
     if (text.includes('\0')) throw Error('Binary page');
     pages.push({ path, text });
   }
-  return pages;
+  const [first, ...rest] = pages;
+  if (!first) throw Error('Empty notebook');
+  return [first, ...rest];
 }
 
 async function worktree(folder: string, factory: string) {
@@ -95,24 +100,29 @@ async function worktree(folder: string, factory: string) {
   }
 }
 
-export async function snapshots(root: string, factory: string, signal?: AbortSignal): Promise<Snapshot[]> {
-  const checkout = await worktree(root, factory).catch(() => undefined);
-  if (!checkout) return [{ sources: ['current'] }, { sources: ['main'] }];
-  const git = repository(checkout.root, checkout.admin, signal);
-  const groups: Snapshot[] = [];
-  for (const source of ['current', 'main'] as const) {
-    const commit = await resolve(git, source === 'current' ? 'HEAD' : 'refs/heads/main').catch(() => undefined);
-    const shared = commit && groups.find(group => group.commit === commit);
-    if (shared) shared.sources.push(source);
-    else groups.push({ sources: [source], commit });
+async function read(git: Git, commit: string, signal?: AbortSignal): Promise<Resolved> {
+  try {
+    return { commit, pages: await pagesAt(git, commit) };
+  } catch {
+    signal?.throwIfAborted();
+    return { commit };
   }
-  return Promise.all(groups.map(async (group): Promise<Snapshot> => {
-    if (!group.commit) return group;
-    try {
-      return { sources: group.sources, commit: group.commit, pages: await pagesAt(git, group.commit) };
-    } catch {
-      signal?.throwIfAborted();
-      return group;
-    }
-  }));
+}
+
+export async function snapshots(root: string, factory: string, signal?: AbortSignal): Promise<Comparison> {
+  const checkout = await worktree(root, factory).catch(() => undefined);
+  if (!checkout) return separate({ current: {}, main: {} });
+  const git = repository(checkout.root, checkout.admin, signal);
+  const head = await resolve(git, 'HEAD').catch(() => undefined);
+  const primary = await resolve(git, 'refs/heads/main').catch(() => undefined);
+  if (head && head === primary) return [{ ...await read(git, head, signal), sources: ['current', 'main'] as const }];
+  const [current, main] = await Promise.all([
+    head ? read(git, head, signal) : {},
+    primary ? read(git, primary, signal) : {},
+  ]);
+  return separate({ current, main });
+}
+
+export function separate({ current, main }: { current: Snapshot; main: Snapshot }): Comparison {
+  return [{ ...current, sources: ['current'] }, { ...main, sources: ['main'] }];
 }

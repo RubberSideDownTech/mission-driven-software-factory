@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { existsSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type { Source } from '../plugin/snapshot.ts';
+import { type Readable, type Source, separate } from '../plugin/snapshot.ts';
 import { answer, search as lookup } from '../plugin/search.ts';
 import { repository, history, intake } from './repo.ts';
 
@@ -93,7 +93,8 @@ test('new wording and facts are found without changing an index or following a r
 });
 
 test('bound long hits and retain partial evidence when a requested source is missing', () => {
-  const pages = Array.from({ length: 8 }, (_, i) => ({ path: `${i}.md`, text: `marker ${'x'.repeat(1700)}` }));
+  const page = (i: number) => ({ path: `${i}.md`, text: `marker ${'x'.repeat(1700)}` });
+  const pages = [page(0), ...Array.from({ length: 7 }, (_, i) => page(i + 1))] as const;
   const result = answer([{ sources: ['current'], pages, commit: 'sample' }, { sources: ['main'] }], 'marker');
   assert.ok(!result.complete && result.truncated);
   assert.equal(result.hits.length, 5);
@@ -145,19 +146,23 @@ test('neither a foreign linked checkout nor a copied worktree pointer can select
 });
 
 test('a shared line cannot inherit relevance from a different revision’s heading', () => {
-  const result = answer(['December', 'November'].map((month, i) => ({
-    commit: month, sources: [i ? 'main' : 'current'], pages: [{ path: intake, text: `# ${month}\nCutoff: noon.` }],
-  })), 'December cutoff');
+  const month = (name: string): Readable => ({
+    commit: name, pages: [{ path: intake, text: `# ${name}\nCutoff: noon.` }],
+  });
+  const result = answer(separate({ current: month('December'), main: month('November') }), 'December cutoff');
   assert.deepEqual(result.reports.map(row => row.status), ['matches', 'no match']);
   assert.deepEqual(result.hits[0].citations.map(c => c.heading), ['December']);
 });
 
+function changedTime(text: (hour: string) => string) {
+  const at = (commit: string, hour: string): Readable => ({ commit, pages: [{ path: intake, text: text(hour) }] });
+  return separate({ current: at('revision-0', '16:00'), main: at('revision-1', '17:00') });
+}
+
 test('keep the answer with its query terms across a long line boundary', () => {
   const prefix = 'Background. '.repeat(98) + 'The December cutoff is: ';
   assert.equal(prefix.length, 1200);
-  const result = answer(['16:00', '17:00'].map((hour, i) => ({
-    commit: `revision-${i}`, sources: [i ? 'main' : 'current'], pages: [{ path: intake, text: `# Plan\n${prefix}${hour} UTC.` }],
-  })), 'December cutoff');
+  const result = answer(changedTime(hour => `# Plan\n${prefix}${hour} UTC.`), 'December cutoff');
   for (const [i, hour] of ['16:00', '17:00'].entries()) {
     const hit = result.hits.find(h => h.excerpt.includes(`December cutoff is: ${hour}`));
     assert.ok(hit && hit.excerpt.length <= 1200);
@@ -166,10 +171,7 @@ test('keep the answer with its query terms across a long line boundary', () => {
 });
 
 test('the same time in two sections preserves the changed section as well as the unchanged one', () => {
-  const result = answer(['16:00', '17:00'].map((hour, i) => ({
-    commit: `revision-${i}`, sources: [i ? 'main' : 'current'], pages: [{ path: intake,
-      text: `# December intake cutoff — East\n16:00 UTC\n# December intake cutoff — West\n${hour} UTC` }],
-  })), 'December intake cutoff');
+  const result = answer(changedTime(hour => `# December intake cutoff — East\n16:00 UTC\n# December intake cutoff — West\n${hour} UTC`), 'December intake cutoff');
   assert.equal(result.hits.length, 2);
   assert.equal(result.truncated, false);
   assert.deepEqual(result.hits.flatMap(hit => hit.citations.map(c =>
@@ -181,9 +183,7 @@ test('the same time in two sections preserves the changed section as well as the
 
 test('a soft line break before a changed answer keeps its supporting words and both lines', () => {
   const prefix = 'Background. '.repeat(98) + 'The December cutoff is:';
-  const result = answer(['16:00', '17:00'].map((hour, i) => ({
-    commit: `revision-${i}`, sources: [i ? 'main' : 'current'], pages: [{ path: intake, text: `# Plan\n${prefix}\n${hour} UTC.` }],
-  })), 'December cutoff');
+  const result = answer(changedTime(hour => `# Plan\n${prefix}\n${hour} UTC.`), 'December cutoff');
   for (const [i, hour] of ['16:00', '17:00'].entries()) {
     const hit = result.hits.find(h => h.excerpt.includes(`December cutoff is:\n${hour}`));
     assert.ok(hit && hit.excerpt.length <= 1200);
@@ -209,12 +209,16 @@ test('a shown quote keeps every matching revision even when one copy ranks below
     const busy = ['# Orchard tickets', quote, '', ...extra].join('\n');
     for (const side of ['current', 'main'] as const) {
       const other: Source = side === 'main' ? 'current' : 'main';
-      const first = { commit: 'busy', sources: [side], pages: [{ path: intake, text: busy }] };
+      const first: Readable = { commit: 'busy', pages: [{ path: intake, text: busy }] };
       for (const path of [intake, history]) {
-        const second = { commit: 'quiet', sources: [other], pages: [{ path, text: `# Plan\n\n${quote}` }] };
-        const pair = side === 'main' ? [second, first] : [first, second];
-        const result = answer(pair, question);
-        assert.deepEqual(result.reports, pair.flatMap(s => answer([s], question).reports));
+        const second: Readable = { commit: 'quiet', pages: [{ path, text: `# Plan\n\n${quote}` }] };
+        const current = side === 'current' ? first : second;
+        const main = side === 'main' ? first : second;
+        const result = answer(separate({ current, main }), question);
+        const trialOnly = answer(separate({ current, main: {} }), question);
+        const mainOnly = answer(separate({ current: {}, main }), question);
+        assert.ok(result.complete && !trialOnly.complete && !mainOnly.complete);
+        assert.deepEqual(result.reports, [trialOnly.reports[0], mainOnly.reports[1]]);
         const shown = result.hits.filter(hit => hit.path === intake && hit.excerpt === quote);
         assert.equal(shown.length, 1);
         const locations = shown[0].citations.map(c => [c.commit, c.sources, c.start, c.end]);
