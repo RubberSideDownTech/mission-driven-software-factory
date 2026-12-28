@@ -98,6 +98,7 @@ Feature: Discover the laboratory commands (laboratory AC-1)
     And help points to the repository assembly-line catalog "software/available-assembly-lines/catalog.json"
     And help explains the v1 input and launcher requirements
     And run help explains why the shipped example needs a trusted fixture configuration and does not grade
+    And run help distinguishes optional targets from hard limits and separate resource controls (SCB limits AC-1)
 
   Scenario: Ask for analysis help without reading available run evidence
     Given readable run indexes in the working directory and in "./trial"

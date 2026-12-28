@@ -8,15 +8,18 @@ function json(path) {
   return JSON.parse(readFileSync(path, "utf8"));
 }
 
-Given("the isolated fixture line reports a timeout with a usable snapshot", function () {
+function isolatedLine() {
   const fixture = join(__dirname, "fixtures", "ac-6-timeout.cjs");
   writeFileSync(join(this.ac3Fixtures, "plain-doer.cjs"),
     `#!${process.execPath}\n${readFileSync(fixture, "utf8")}`, { mode: 0o700 });
   this.ac3Env.SCB_RUN_MODE = "isolated";
   delete this.ac3Env.SCB_OFFLINE_EVALUATOR;
-});
+}
 
-Given("the diagnostic handoff encounters {string}", function (condition) {
+Given("the isolated fixture line reports a timeout with a usable snapshot", isolatedLine);
+
+function isolatedGrader(condition) {
+  this.ac6Condition = condition;
   writeFileSync(join(this.ac3Fixtures, "stop"), condition);
   if (condition === "archive failure") {
     writeFileSync(join(this.ac3Root, "bin", "tar"), "#!/bin/sh\nexit 29\n", { mode: 0o700 });
@@ -26,6 +29,13 @@ Given("the diagnostic handoff encounters {string}", function (condition) {
     `#!${process.execPath}\n${readFileSync(join(__dirname, "fixtures", "ac-6-grader.cjs"), "utf8")}`,
     { mode: 0o700 });
   this.ac3Env.SCB_ISOLATED_GRADER = grader;
+}
+
+Given("the diagnostic handoff encounters {string}", isolatedGrader);
+
+Given("the lab has isolated executable handoffs for timing controls", function () {
+  isolatedLine.call(this);
+  isolatedGrader.call(this, "no failure");
 });
 
 When("the operator runs the isolated whole-problem fixture", { timeout: 45_000 }, function () {
@@ -77,13 +87,21 @@ Then("the retained diagnostic grade is {string} with secondary failure {string}"
     assert.equal(first.secondaryFailure.stage, stage);
     const reasons = {
       "attempt retention": /attempt\.json does not identify/,
-      "diagnostic grading": /Isolated grade or release failed: 27/,
+      "diagnostic grading": this.ac6Condition === "substituted execution"
+        ? /SCB evidence mismatch: test identity/ : /Isolated grade or release failed: 27/,
       "submission archival": /tar/,
     };
     assert.match(first.secondaryFailure.reason, reasons[stage]);
     assert.ok(this.ac6Result.stderr.includes(`. Secondary ${stage}: ${first.secondaryFailure.reason}.`));
     assert.equal(first.submission, null);
   }
+});
+
+Then("the conflicting execution and verdict are retained without an archived submission", function () {
+  const grader = join(this.ac3Cwd, "trial/checkpoint_1/grader");
+  assert.equal(json(join(grader, "report.json")).tests[1].nodeid, "test_checkpoint_1.py::other[two words]");
+  assert.equal(json(join(grader, "evaluation.json")).tests["checkpoint_1-Core"].passed[1], "example[two words]");
+  assert.equal(existsSync(join(grader, "submission.tar")), false);
 });
 
 Then("no later checkpoint starts", function () {

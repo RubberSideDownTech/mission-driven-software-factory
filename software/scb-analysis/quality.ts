@@ -22,34 +22,34 @@ function fraction(n: unknown): n is number {
   return typeof n === "number" && n >= 0 && n <= 1;
 }
 
-function unavailable(reason: string) {
+export function unavailableQuality(reason: string) {
   return { erosion: null, verbosity: null, astGrep: null, clone: null, unavailable: reason };
 }
 
 export function qualityMetrics(report: Report | null, diagnostics: string | null) {
-  if (!report) return unavailable("Missing or invalid quality report.");
+  if (!report) return unavailableQuality("Missing or invalid quality report.");
   const { files_scanned: files, total_loc: lines, erosion, verbosity,
     ast_grep_flagged_loc: ast, clone_loc: clones, verbosity_flagged_loc: flagged } = report;
   if (!count(files) || !files || !count(lines) || !fraction(erosion) || !fraction(verbosity) ||
       !count(ast) || !count(clones) || !count(flagged) || flagged > lines ||
       Math.max(ast, clones) > flagged || Math.abs(verbosity - (lines ? flagged / lines : 0)) > 1e-9) {
-    return unavailable("Invalid or incomplete scb-check measurements.");
+    return unavailableQuality("Invalid or incomplete scb-check measurements.");
   }
-  if (diagnostics === null) return unavailable("Missing scorer diagnostics.");
+  if (diagnostics === null) return unavailableQuality("Missing scorer diagnostics.");
   const clone = lines ? clones / lines : null;
   if (diagnostics.trim()) {
     if (diagnostics.trim().split("\n").every(line => /ast-grep|rules file missing/i.test(line))) {
       return { erosion, clone, verbosity: null, astGrep: null, unavailable: "AST-Grep scan degraded." };
     }
-    return unavailable("Unexpected scorer diagnostics.");
+    return unavailableQuality("Unexpected scorer diagnostics.");
   }
   return { erosion, verbosity, astGrep: lines ? ast / lines : null, clone, unavailable: null };
 }
 
 export function checkpointQuality(metadata: Report | null, report: Report | null, diagnostics: string | null) {
-  if (!metadata) return unavailable("No scoring measurement.");
+  if (!metadata) return unavailableQuality("No scoring measurement.");
   if (!compatibleScorer(metadata) || metadata.scope !== scorer.scope) {
-    return unavailable("Incompatible scorer, options or scope.");
+    return unavailableQuality("Incompatible scorer, options or scope.");
   }
   return qualityMetrics(report, diagnostics);
 }

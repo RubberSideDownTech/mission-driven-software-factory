@@ -14,6 +14,8 @@ Compare **one controller per trust boundary** with sharing. Separate instances c
 
 ## What the Claude trial established
 
+**Update, 27 December 2026:** [The operator authorized subscription use for pairing until further notice](2026-12-27-claude-pairing.md). The trial below records what we knew on 24 December.
+
 The operator reported signing in with a Claude subscription. The usage page showed Pro. Through Pi Roam 1.11.0’s built-in Anthropic provider, Sonnet 4.6 answered an arithmetic question correctly. No additional plugin was needed. Two fresh Opus 5.6 subagents at high reasoning then critiqued measurement and the proposed Roam architecture respectively. They worked from supplied descriptions without inspecting the implementation. These were suggestions, not [independent handoff verdicts](../../decisions/0002-validate-artifacts-at-handoff.md).
 
 Before the Opus calls we expected movement in the plan or credit meters to help identify which allowance was used. Rounding could hide small changes. The operator reported no other Claude use. In the same five-hour window the displayed session usage rose by one percentage point; the weekly percentage didn’t visibly change. A temporary usage promotion was active. The second view omitted the credit balances. The private December 24 Roam session retains the model selections, results and operator screenshots. There was no reading between calls or itemized bill to allocate usage.

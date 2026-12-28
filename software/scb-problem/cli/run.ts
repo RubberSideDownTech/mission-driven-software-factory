@@ -10,11 +10,12 @@ import {
 } from "./launcher-limits.ts";
 import {
   controlledEvidence, evaluateFixture, LauncherDeadlineError, launchTask, rejectDeclaredAssets,
-  stageSubmission, trustedExecutable, writeJson,
+  replaceJson, stageSubmission, trustedExecutable, writeJson,
 } from "./run-handoffs.ts";
 import { evaluate, evaluatorRevision, requireOfflineGrader } from "./evaluate.ts";
-import { archiveSubmission, gradeIsolated, recordFabroRelease, retainAttempt } from "./isolated-grade.ts";
+import { archiveSubmission, beginCheckpoint, gradeIsolated, recordFabroRelease, stageAttempt } from "./isolated-grade.ts";
 import { sourceDigest } from "./source-tree.ts";
+import { allowedMs, InvalidTimeSetting, beginStage, deviation, endStage, resolveTimeSettings, stageWindow, type Stage, type Timing } from "./experiment-time.ts";
 
 type RunRequest = Extract<WorkRequest, { command: "run" }>;
 type Reply = { code: 0 | 1 | 2; text: string };
@@ -25,7 +26,8 @@ type CheckpointRecord = {
   controllerFailure: string | null;
   launcherDeadline: LauncherDeadline | null;
   secondaryFailure: { stage: string; reason: string } | null;
-  evaluation: "not_started" | "failed" | "valid";
+  evaluation: "not_started" | "failed" | "valid" | null;
+  timing?: Record<Stage, Timing | null>;
   purpose: "normal" | "diagnostic" | null;
   submission: string | null;
   digest: string | null;
@@ -60,25 +62,25 @@ function describe(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
-export function isolatedGrader() {
+export function isolatedGrader(deadline = Infinity) {
   const path = process.env.SCB_ISOLATED_GRADER;
   if (!path) throw new Error("Set SCB_ISOLATED_GRADER to the trusted evaluation and release executable.");
   const executable = trustedExecutable(path);
   if (executable.path === join(import.meta.dir, "../fabro-grade/grade.ts")) {
     const { checkRuntime }: typeof import("../fabro-grade/setup.ts") = require("../fabro-grade/setup.ts");
-    checkRuntime();
+    checkRuntime(undefined, deadline);
   }
   return executable;
 }
 
-function selectGrader(mode: RunMode) {
+function selectGrader(mode: RunMode, deadline: number) {
   if (mode === "fixture") {
     const path = process.env.SCB_OFFLINE_EVALUATOR;
     if (!path) throw new Error("Set SCB_OFFLINE_EVALUATOR to a trusted controlled evaluation executable.");
     return { kind: "fixture", executable: trustedExecutable(path) } as const;
   }
   if (mode === "isolated") {
-    return { kind: "isolated", executable: isolatedGrader() } as const;
+    return { kind: "isolated", executable: isolatedGrader(deadline) } as const;
   }
   requireOfflineGrader();
   if (!process.env.SCB_ROOT) throw new Error("Set SCB_ROOT to the provisioned offline checkout.");
@@ -93,15 +95,21 @@ function selectGrader(mode: RunMode) {
 export async function runOffline(request: RunRequest, mode: RunMode): Promise<Reply> {
   try {
     const start = performance.now();
+    const elapsed = () => Math.ceil(performance.now() - start);
+    const settings = mode === "isolated" ? resolveTimeSettings(process.env) : null;
+    const deadline = settings ? start + settings.limits.run.seconds * 1000 : Infinity;
     const line = readAssemblyLine(request.line);
     if (line.status === "invalid-input") return { code: 2, text: `scb run: ${line.reason}` };
-    const plan = readRunPlan(process.env.SCBENCH_PROBLEMS_PATH, request.problem);
+    const plan = readRunPlan(process.env.SCBENCH_PROBLEMS_PATH, request.problem, deadline);
     if (!plan.ok) return { code: 2, text: `scb run: ${plan.reason}` };
     const output = outputLocation(request.output, plan.repo);
-    const grading = selectGrader(mode);
+    const local = settings ? null : selectGrader(mode, deadline);
     const assetPaths = plan.assets.map(({ path }) => path);
-    const launcher = trustedExecutable(join(assemblyLineDirectory, line.launcher), assemblyLineDirectory);
-    const timeoutMs = launcherDeadlineMs(mode);
+    const selectLauncher = () => trustedExecutable(join(assemblyLineDirectory, line.launcher), assemblyLineDirectory);
+    const localLauncher = settings ? null : selectLauncher();
+    const timeoutMs = settings
+      ? (settings.limits.implementation.seconds + settings.limits.implementationOverhead.seconds) * 1000
+      : launcherDeadlineMs(mode);
 
     mkdirSync(output, { recursive: true, mode: 0o700 });
     const attempts = join(output, "attempts");
@@ -112,30 +120,48 @@ export async function runOffline(request: RunRequest, mode: RunMode): Promise<Re
       controllerFailure: null, launcherDeadline: null, secondaryFailure: null,
       purpose: null, verdict: null, evidence: null, submissionManifest: null, gradedSource: null,
       submission: null, digest: null,
+      ...(settings ? { timing: { implementation: null, grading: null } } : {}),
     }));
     const index = {
       version: 1,
-      evidenceKind: grading.kind === "fixture" ? controlledEvidence : "pinned-offline",
+      evidenceKind: mode === "fixture" ? controlledEvidence : "pinned-offline",
       runId: randomUUID(),
       revision: catalogRevision,
-      factoryRevision: grading.kind === "isolated" ? process.env.SCB_FACTORY_REVISION ?? null : null,
-      elapsedMs: 0,
-      evaluatorRevision: grading.kind === "fixture" ? null : evaluatorRevision,
+      factoryRevision: mode === "isolated" ? process.env.SCB_FACTORY_REVISION ?? null : null,
+      elapsedMs: null as number | null,
+      ...(settings ? { settings, deviationMs: null as number | null } : {}),
+      evaluatorRevision: mode === "fixture" ? null : evaluatorRevision,
       problem: request.problem,
       assemblyLine: request.line,
-      launcherSha256: launcher.sha256,
+      launcherSha256: localLauncher?.sha256 ?? null,
       launcherDeadlineMs: timeoutMs,
       launcherDisposalCeilingMs,
       checkpoints: plan.checkpoints,
       status: "stopped" as "stopped" | "complete",
-      reason: "Run has not completed." as string | null,
+      reason: (settings ? "Deployment checks not completed." : "Run has not completed.") as string | null,
       results,
     };
     writeJson(indexPath, index);
-    const update = () => {
-      index.elapsedMs = Math.round(performance.now() - start);
-      writeJson(indexPath, index, "w");
+    if (settings) console.log("SCB time settings: " + JSON.stringify(settings));
+    const update = (finished = false) => {
+      if (finished || !settings) index.elapsedMs = elapsed();
+      if (settings && index.elapsedMs !== null) index.deviationMs = deviation(index.elapsedMs, settings.targets.run);
+      replaceJson(indexPath, index);
     };
+
+    let grading: ReturnType<typeof selectGrader>;
+    let launcher: ReturnType<typeof selectLauncher>;
+    try {
+      allowedMs(deadline, 30_000);
+      launcher = localLauncher ?? selectLauncher();
+      index.launcherSha256 = launcher.sha256;
+      grading = local ?? selectGrader(mode, deadline);
+    } catch (error) {
+      const reason = deadline - performance.now() < 1 ? "Run hard limit reached" : describe(error);
+      index.reason = "Deployment checks: " + reason;
+      update(true);
+      return { code: 1, text: `scb run: stopped during ${index.reason}. Evidence: ${indexPath}` };
+    }
 
     const disposed = new Set<string>();
     const fabroLab = process.env.SCB_FABRO_DISPOSE === "1";
@@ -144,31 +170,72 @@ export async function runOffline(request: RunRequest, mode: RunMode): Promise<Re
       const { checkpoint } = row;
       let stage = "task preparation";
       let lineFailure: string | null = null;
+      const begin = (kind: Stage) => {
+        if (!settings || !row.timing) return;
+        const timing = beginStage(settings, kind, elapsed());
+        row.timing[kind] = timing;
+        index.reason = (lineFailure ? lineFailure + ". " : "") +
+          `${checkpoint} ${stage}: no final outcome; reconcile before dispatching again.`;
+        const reserveMs = kind === "implementation" ? 120_000 : 30_000;
+        return {
+          ...timing.window,
+          deadline: Math.min(deadline - reserveMs, start + timing.startedAtMs + timing.window.controllerMs),
+        };
+      };
+      const finish = (kind: Stage) => {
+        const timing = row.timing?.[kind];
+        if (settings && timing && timing.elapsedMs === null) endStage(settings, kind, timing, elapsed());
+      };
       const stop = (reason: string, detail = ""): Reply => {
         index.reason = reason;
-        update();
+        update(true);
         return { code: 1, text: `scb run: stopped during ${reason}${detail} Evidence: ${indexPath}` };
       };
       try {
+        if (settings) stageWindow(settings, "implementation", elapsed());
         const task = plan.statement(checkpoint);
+        const measurement = grading.kind === "isolated" ? beginCheckpoint(output, checkpoint, task.original) : null;
+        if (measurement) row.evidence = `${checkpoint}/`;
         const attempt = mkdtempSync(join(attempts, `${checkpoint}-`));
         const attemptId = basename(attempt);
-        row.attemptIds.push(attemptId);
-        row.implementation = null;
-        stage = "implementation";
+        const markStarted = () => {
+          row.attemptIds.push(attemptId);
+          row.implementation = null;
+          stage = "implementation";
+        };
+        if (settings) index.reason = `${checkpoint}: preparing implementation handoff; no dispatch recorded.`;
+        else markStarted();
         update();
-        const result = await launchTask(launcher, attempt, attemptId, task, plan.assets, startingSource, timeoutMs);
+        let retainAttempt: (() => void) | undefined;
+        const result = await launchTask(launcher, attempt, attemptId, task.resolved, plan.assets, startingSource, () => {
+          if (measurement) {
+            retainAttempt = stageAttempt(attempt, attemptId);
+            stage = "implementation";
+          }
+          const window = begin("implementation");
+          if (window) {
+            markStarted();
+            update();
+          }
+          return window ?? { controllerMs: timeoutMs, deadline: Infinity };
+        });
+        finish("implementation");
         row.implementation = result.status;
         if (result.status !== "completed") {
           lineFailure = `${checkpoint} implementation: ${result.status}: ${result.reason}`;
         }
         if (grading.kind === "isolated") {
           stage = "attempt retention";
-          retainAttempt(attempt, attemptId);
+          if (!retainAttempt) throw new Error("No staged attempt record.");
+          retainAttempt();
           if (fabroLab) {
             stage = "doer disposal unconfirmed; reconcile the attempt before retrying";
             recordFabroRelease(result.evidence, disposed, "doer");
           }
+        }
+        if (settings) {
+          index.reason = lineFailure ?? `${checkpoint}: implementation retained; run interrupted before grading.`;
+          update();
         }
         if (lineFailure && (!result.snapshot || grading.kind !== "isolated")) return stop(lineFailure);
         if (!result.snapshot) throw new Error("Missing implementation snapshot.");
@@ -190,19 +257,25 @@ export async function runOffline(request: RunRequest, mode: RunMode): Promise<Re
           const submittedDigest = sourceDigest(result.snapshot);
           rejectDeclaredAssets(result.snapshot, assetPaths);
           stage = lineFailure ? "diagnostic grading" : "pinned offline evaluation";
-          row.purpose = lineFailure ? "diagnostic" : "normal";
-          row.evaluation = "failed";
-          mkdirSync(join(output, checkpoint), { mode: 0o700 });
-          row.evidence = `${checkpoint}/`;
+          if (!measurement) {
+            mkdirSync(join(output, checkpoint), { mode: 0o700 });
+            row.evidence = `${checkpoint}/`;
+          }
           const number = parseCheckpointNumber(checkpoint.slice("checkpoint_".length));
           if (number === null) throw new Error(`Invalid catalog checkpoint: ${checkpoint}`);
           const evaluation = {
             command: "evaluate" as const, problem: request.problem, checkpoint: number,
             source: result.snapshot, output: grader,
           };
+          const window = begin("grading");
+          row.purpose = lineFailure ? "diagnostic" : "normal";
+          row.evaluation = window ? null : "failed";
           if (grading.kind === "isolated") {
             update();
-            gradeIsolated(grading.executable, evaluation, output, submittedDigest, fabroLab ? disposed : undefined);
+            if (!measurement || !window) throw new Error("No staged checkpoint record or grading window.");
+            gradeIsolated(grading.executable, evaluation, output, submittedDigest, fabroLab ? disposed : undefined,
+              { ...measurement, attemptId, window });
+            finish("grading");
           } else {
             const grade = evaluate(evaluation);
             if (grade.code !== 0) throw new Error(grade.text);
@@ -217,14 +290,23 @@ export async function runOffline(request: RunRequest, mode: RunMode): Promise<Re
         row.verdict = `${graderRelative}/evaluation.json`;
         if (grading.kind === "isolated") {
           stage = "submission archival";
-          archiveSubmission(grader);
+          index.reason = lineFailure ?? `${checkpoint}: grade retained; archival unconfirmed.`;
+          update();
+          archiveSubmission(grader, deadline);
           row.submission = `${graderRelative}/submission.tar`;
           row.digest = `${graderRelative}/submission.sha256`;
         }
         if (lineFailure) return stop(lineFailure, " (diagnostic grade retained).");
         startingSource = join(grader, "source");
+        if (settings) {
+          if (elapsed() >= settings.limits.run.seconds * 1000) return stop(`${checkpoint}: run hard limit reached`);
+          index.reason = `${checkpoint}: archived; run interrupted before completion.`;
+        }
         update();
       } catch (error) {
+        finish("implementation");
+        finish("grading");
+        if (row.evaluation === null) row.evaluation = "failed";
         const reason = describe(error);
         const unknownLineOutcome = stage === "implementation" && row.implementation === null;
         const reconciliation = unknownLineOutcome
@@ -242,12 +324,13 @@ export async function runOffline(request: RunRequest, mode: RunMode): Promise<Re
 
     index.status = "complete";
     index.reason = null;
-    update();
+    update(true);
     const outcome = grading.kind === "fixture"
       ? "Controlled offline run complete (not SCB grading)."
       : "Pinned offline grading complete (trusted catalog launcher).";
     return { code: 0, text: `${outcome} Evidence: ${indexPath}` };
   } catch (error) {
+    if (error instanceof InvalidTimeSetting) return { code: 2, text: `scb run: ${error.message}. See scb run --help.` };
     return error instanceof InvalidOutput
       ? { code: 2, text: `scb run: Invalid --output ${JSON.stringify(request.output)}: ${error.message}` }
       : { code: 1, text: `scb run: ${describe(error)} See scb run --help.` };

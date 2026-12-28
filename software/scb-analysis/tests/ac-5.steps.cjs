@@ -35,3 +35,34 @@ Then("clone and erosion measurements remain available for all three grades", fun
   assert.deepEqual(this.qualitySummary.clone, { mean: 0.25, count: 3 });
   assert.deepEqual(this.qualitySummary.erosion, { mean: 0.5, count: 3 });
 });
+
+Given("the first checkpoint links to the second checkpoint's measurement", function () {
+  const path = join(this.correctnessWorkspace, "trial/problem-run.json");
+  const index = JSON.parse(readFileSync(path));
+  const row = name => index.results.find(entry => entry.checkpoint === name);
+  row("checkpoint_1").evidence = row("checkpoint_2").evidence;
+  writeFileSync(path, JSON.stringify(index));
+});
+
+Then("the first checkpoint keeps its verdict and the linked evidence but has no quality or grading totals", function () {
+  const report = JSON.parse(readFileSync(join(this.correctnessWorkspace, "analysis/report.json")));
+  const [first, second] = report.checkpoints;
+  assert.equal(first.correctness.kind, "normal");
+  assert.equal(first.correctness.counts.strict.passed, 2);
+  assert.equal(first.measurement.data.checkpoint, "checkpoint_2");
+  assert.deepEqual(first.qualityReport, second.qualityReport);
+  assert.equal(first.qualityReport.data.ast_grep_flagged_loc, 1);
+  assert.equal(report.usage.grading.checkpoints[0].totals, null);
+  assert.match(report.usage.grading.checkpoints[0].unavailable, /mismatch/i);
+  assert.match(first.quality.unavailable ?? "", /mismatch/i);
+  for (const key of ["erosion", "verbosity", "astGrep", "clone"]) assert.equal(first.quality[key], null);
+  assert.equal(second.quality.astGrep, 0.25);
+  this.qualitySummary = report.quality;
+});
+
+Then("only the correctly attributed quality values contribute to the means", function () {
+  assert.deepEqual(this.qualitySummary.astGrep, { mean: 0.25, count: 1 });
+  assert.deepEqual(this.qualitySummary.verbosity, { mean: 0.5, count: 1 });
+  assert.deepEqual(this.qualitySummary.clone, { mean: 0.25, count: 2 });
+  assert.deepEqual(this.qualitySummary.erosion, { mean: 0.5, count: 2 });
+});

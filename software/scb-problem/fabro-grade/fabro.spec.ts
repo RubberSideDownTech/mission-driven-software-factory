@@ -3,15 +3,16 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { validateDump, verifyRemoval } from "../../available-assembly-lines/plain-doer/disposal.ts";
+import { resultArtifacts } from "./result.ts";
 import { verifySubmission } from "./grade.ts";
-import { checkRuntime } from "./setup.ts";
+import { checkRuntime, installationKiB } from "./setup.ts";
 
 const environment = {
   id: "scb-grader", provider: "daytona", image: { docker: null },
   network: { mode: "block", allow: [] }, env: {}, lifecycle: { preserve: false, stop_on_terminal: true },
 };
 const config = {
-  environment, agent: { fabro_tools: false, mcps: {} }, hooks: [], clone: { enabled: false },
+  environment, artifacts: { include: resultArtifacts }, agent: { fabro_tools: false, mcps: {} }, hooks: [], clone: { enabled: false },
   model: { name: null, provider: null, fallbacks: {} },
 };
 const spec = {
@@ -30,6 +31,7 @@ test("AC-2: only start a pinned script-only submission in a blocked Daytona envi
   ]) {
     expect(() => verify({ settings: { run: { ...config, environment: { ...environment, ...altered } } } })).toThrow();
   }
+  expect(() => verify({ settings: { run: { ...config, artifacts: { include: ["scb-result.json"] } } } })).toThrow();
   expect(() => verify({ graph_source: "different" })).toThrow();
   expect(() => verify({ settings: { run: { ...config, model: { name: "agent" } } } })).toThrow();
 });
@@ -58,6 +60,50 @@ test("AC-3: a retained worker is not removed just because the workflow succeeded
   } finally {
     rmSync(directory, { recursive: true, force: true });
   }
+});
+
+test("AC-3: a matching worker and successful outcome do not cancel a release problem", () => {
+  const directory = mkdtempSync(join(tmpdir(), "disposal-"));
+  try {
+    for (const id of ["plain-doer", "scb-grader"]) {
+      for (const kind of ["succeeded", "failed"]) {
+        const run = { environment: { ...environment, id } };
+        writeFileSync(join(directory, "run.json"), JSON.stringify({
+          spec: { run_id: "trial", settings: { run } }, status: { kind },
+          sandbox: { instance: { provider: "daytona", runtime: { id: "worker" } } },
+        }));
+        const event = (problems?: unknown) => JSON.stringify({
+          run_id: "trial", item: { record: { body: {
+            event: "scope.released", instance: "worker", provider: "daytona", outcome: kind, retained: true, problems,
+          } } },
+        });
+        const inspect = (...records: string[]) => {
+          writeFileSync(join(directory, "events.jsonl"), records.join("\n"));
+          return validateDump(directory, "trial", id);
+        };
+        const clean = event();
+        const timeout = event(["stop timeout"]);
+        for (const records of [[timeout], [clean, clean], [timeout, clean], [event(null)], [event("unknown")],
+          [JSON.stringify({ run_id: "trial", item: {} })]]) {
+          expect(() => inspect(...records)).toThrow();
+        }
+        for (const record of [clean, event([])]) {
+          expect(inspect(record)).toEqual({ runId: "trial", sandboxId: "worker", status: kind });
+        }
+      }
+    }
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+test("AC-2: reserve scratch beyond both installation peaks without counting a deleted archive", () => {
+  const scratch = 1024 * 1024;
+  expect(installationKiB(1025, 1)).toBe(4 + scratch);
+  expect(installationKiB(1025, 5)).toBe(7 + scratch);
+  expect(installationKiB(444_000_000, 1_530_000)).toBeLessThan(3_145_100);
+  expect(installationKiB(444_000_000, 1_700_000)).toBeGreaterThan(3_145_100);
+  expect(() => installationKiB(1, Number.MAX_SAFE_INTEGER)).toThrow(/space/);
 });
 
 test("AC-3: refuse corrupt startup media before creating a run", () => {
