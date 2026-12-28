@@ -135,6 +135,13 @@ export function answer(snapshots: Snapshot[], question: string) {
   const matches = mergeHits(ranked(occurrences, question), 'section');
   const selected = select(matches);
   const hits = mergeHits(selected, 'page');
+  for (const match of matches) {
+    const hit = hits.find(h => h.path === match.path && h.excerpt === match.excerpt);
+    if (!hit) continue;
+    for (const citation of match.citations) {
+      if (!hit.citations.some(c => c.commit === citation.commit)) hit.citations.push(citation);
+    }
+  }
   const reports = snapshots.map(({ sources, commit, pages }) => {
     const found = matches.some(hit => hit.citations.some(c => c.commit === commit));
     return { sources, commit, status: !pages ? 'unavailable' : found ? 'matches' : 'no match' };
