@@ -6,14 +6,15 @@ import { toolName as name } from '../plugin/contract.ts';
 
 export { name };
 
-export async function deployment() {
-  const server = await testServer({ plugins: ['plugin', TEST_MODEL_PROVIDER] }, ctx);
+export async function deployment(source = 'plugin') {
+  const server = await testServer({ plugins: [source, TEST_MODEL_PROVIDER] }, ctx);
   const store = await thingsStore(server.host, ctx);
   const device = (await store.placesIn(store.pi, ctx)).find(row => row.kind === ThisDevice.name)!;
   const original = process.env.FACTORY_CHECKOUT;
   return {
+    server,
     open: (root?: string, plugin = true) => testHarness(server, {
-      plugins: [...(plugin ? ['plugin'] : []), builtInPlugin('environments'), builtInPlugin('tools')],
+      plugins: [...(plugin ? [source] : []), builtInPlugin('environments'), builtInPlugin('tools')],
       location: root ? { machine: ids.thing(device.thing, ThisDevice), folder: ids.folder(root) } : undefined,
     }, ctx),
     withdraw: async (session: TestHarness) => {

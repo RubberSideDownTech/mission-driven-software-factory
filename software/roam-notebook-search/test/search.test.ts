@@ -142,3 +142,11 @@ test('neither a foreign linked checkout nor a copied worktree pointer can select
     assert.deepEqual(result.hits, []);
   }
 });
+
+test('a shared line cannot inherit relevance from a different revision’s heading', () => {
+  const result = answer(['December', 'November'].map((month, i) => ({
+    commit: month, sources: [i ? 'main' : 'current'], pages: [{ path: intake, text: `# ${month}\nCutoff: noon.` }],
+  })), 'December cutoff');
+  assert.deepEqual(result.reports.map(row => row.status), ['matches', 'no match']);
+  assert.deepEqual(result.hits[0].citations.map(c => c.heading), ['December']);
+});

@@ -134,3 +134,42 @@ Then('asking the same question is denied without revealing any notebook text or 
   assert.match(reply.text, /Factory notebook unavailable/);
   assert.doesNotMatch(reply.text, /Daytona|notebook\/entries|[0-9a-f]{40}/);
 });
+
+Given('main records a November cutoff and the trial repeats it under December too', () => {
+  const november = '# November\nCutoff: noon.';
+  repo.put(intake, november);
+  repo.main = repo.commit();
+  repo.git('checkout', '-qb', 'trial');
+  repo.put(intake, `${november}\n# December\nCutoff: noon.`);
+  current = repo.commit();
+});
+Then("only the trial's December occurrence is cited", () => {
+  assert.deepEqual(result.hits, [{ path: intake, excerpt: 'Cutoff: noon.', citations: [{
+    commit: current, sources: ['current'], start: 4, end: 4, heading: 'December', date: '2026-12-18',
+  }] }]);
+});
+Given('four trial reminders repeat the December intake cutoff question', () => {
+  const reminders = Array.from({ length: 4 }, (_, i) => `- Reminder ${i + 1}: check the December intake cutoff for the trial.`);
+  const deadline = repo.git('show', `HEAD:${intake}`);
+  repo.put(intake, deadline.replace('\n', `\n${reminders.join('\n')}\n\n`));
+  current = repo.commit();
+});
+Then('both revisions report matches despite truncation', () => {
+  assert.ok(result.truncated);
+  assert.deepEqual(result.reports, [
+    { sources: ['current'], commit: current, status: 'matches' },
+    { sources: ['main'], commit: repo.main, status: 'matches' },
+  ]);
+});
+const heading = 'December intake cutoff';
+function setTime(time: string) {
+  repo.put(intake, `## ${heading}\n${time}`);
+  current = repo.commit();
+}
+Given('a heading names the December intake cutoff above the time {string}', setTime);
+When('the time under that heading changes to {string}', setTime);
+Then('the cited answer under that heading is {string}', (time: string) => {
+  assert.deepEqual(result.hits, [{ path: intake, excerpt: time, citations: [{
+    commit: current, sources: ['current', 'main'], start: 2, end: 2, heading, date: '2026-12-18',
+  }] }]);
+});

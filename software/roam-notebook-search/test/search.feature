@@ -55,3 +55,27 @@ Feature: Consult the notebook before asking the steward
     Then the two cutoffs are visible with their own source revisions
     When it asks "Which Daytona did Roam choose?"
     Then one platform excerpt cites both revisions
+
+  @ac-3 @ac-4 @ac-9
+  Scenario: Identical answers do not borrow a heading from another revision
+    Given main records a November cutoff and the trial repeats it under December too
+    When it asks "December cutoff"
+    Then only the trial's December occurrence is cited
+    And main reports no match
+
+  @ac-3 @ac-9
+  Scenario: Reminders do not crowd the other revision's deadline out of the five excerpts
+    Given the trial branch changes the December intake cutoff from 17:00 to 16:00 UTC
+    And four trial reminders repeat the December intake cutoff question
+    When it asks "What is the December intake cutoff for the trial?"
+    Then the two cutoffs are visible with their own source revisions
+    And both revisions report matches despite truncation
+
+  @ac-2 @ac-3
+  Scenario: A heading supplies the question and the next line supplies the answer
+    Given a heading names the December intake cutoff above the time "17:00 UTC"
+    When it asks "What is the December intake cutoff?"
+    Then the cited answer under that heading is "17:00 UTC"
+    When the time under that heading changes to "18:00 UTC"
+    And it asks "What is the December intake cutoff?"
+    Then the cited answer under that heading is "18:00 UTC"
