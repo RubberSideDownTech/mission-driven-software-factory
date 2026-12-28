@@ -7,6 +7,7 @@ import { type Readable, type Source, separate } from '../plugin/snapshot.ts';
 import { answer, search as lookup } from '../plugin/search.ts';
 import { repository, history, intake } from './repo.ts';
 
+const emptyIndex = { path: 'notebook/index.md', text: '' } as const;
 const search = (folder: string, question: string, factory = folder) => lookup(folder, question, factory);
 
 test('only regular notebook pages are searchable, never links, private directories or raw material', async t => {
@@ -94,7 +95,7 @@ test('new wording and facts are found without changing an index or following a r
 
 test('bound long hits and retain partial evidence when a requested source is missing', () => {
   const page = (i: number) => ({ path: `${i}.md`, text: `marker ${'x'.repeat(1700)}` });
-  const pages = [page(0), ...Array.from({ length: 7 }, (_, i) => page(i + 1))] as const;
+  const pages = [page(0), ...Array.from({ length: 7 }, (_, i) => page(i + 1)), emptyIndex] as const;
   const result = answer([{ sources: ['current'], pages, commit: 'sample' }, { sources: ['main'] }], 'marker');
   assert.ok(!result.complete && result.truncated);
   assert.equal(result.hits.length, 5);
@@ -147,7 +148,7 @@ test('neither a foreign linked checkout nor a copied worktree pointer can select
 
 test('a shared line cannot inherit relevance from a different revision’s heading', () => {
   const month = (name: string): Readable => ({
-    commit: name, pages: [{ path: intake, text: `# ${name}\nCutoff: noon.` }],
+    commit: name, pages: [{ path: intake, text: `# ${name}\nCutoff: noon.` }, emptyIndex],
   });
   const result = answer(separate({ current: month('December'), main: month('November') }), 'December cutoff');
   assert.deepEqual(result.reports.map(row => row.status), ['matches', 'no match']);
@@ -155,7 +156,7 @@ test('a shared line cannot inherit relevance from a different revision’s headi
 });
 
 function changedTime(text: (hour: string) => string) {
-  const at = (commit: string, hour: string): Readable => ({ commit, pages: [{ path: intake, text: text(hour) }] });
+  const at = (commit: string, hour: string): Readable => ({ commit, pages: [{ path: intake, text: text(hour) }, emptyIndex] });
   return separate({ current: at('revision-0', '16:00'), main: at('revision-1', '17:00') });
 }
 
@@ -195,7 +196,7 @@ test('a short descriptive heading can supply all the context for a changing time
   for (const hour of ['16:00', '17:00']) {
     for (const question of ['December cutoff', 'What time is the December cutoff?']) {
       const result = answer([{ commit: hour, sources: ['current', 'main'], pages: [{ path: intake,
-        text: `## November cutoff\n12:00 UTC\n## December cutoff\n${hour} UTC` }] }], question);
+        text: `## November cutoff\n12:00 UTC\n## December cutoff\n${hour} UTC` }, emptyIndex] }], question);
       assert.deepEqual(result.hits.map(h => h.excerpt), [`${hour} UTC`]);
     }
   }
@@ -209,9 +210,9 @@ test('a shown quote keeps every matching revision even when one copy ranks below
     const busy = ['# Orchard tickets', quote, '', ...extra].join('\n');
     for (const side of ['current', 'main'] as const) {
       const other: Source = side === 'main' ? 'current' : 'main';
-      const first: Readable = { commit: 'busy', pages: [{ path: intake, text: busy }] };
+      const first: Readable = { commit: 'busy', pages: [{ path: intake, text: busy }, emptyIndex] };
       for (const path of [intake, history]) {
-        const second: Readable = { commit: 'quiet', pages: [{ path, text: `# Plan\n\n${quote}` }] };
+        const second: Readable = { commit: 'quiet', pages: [{ path, text: `# Plan\n\n${quote}` }, emptyIndex] };
         const current = side === 'current' ? first : second;
         const main = side === 'main' ? first : second;
         const result = answer(separate({ current, main }), question);

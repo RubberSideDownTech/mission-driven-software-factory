@@ -4,7 +4,8 @@ import { dirname, join, resolve as absolute } from 'node:path';
 
 export type Page = { path: string; text: string };
 export type Source = 'current' | 'main';
-type Pages = readonly [Page, ...Page[]];
+const indexPath = 'notebook/index.md';
+type Pages = readonly [...Page[], { path: typeof indexPath; text: string }];
 export type Readable = { commit: string; pages: Pages };
 type Resolved = Readable | { commit: string; pages?: never };
 type Snapshot = Resolved | { commit?: never; pages?: never };
@@ -37,7 +38,7 @@ async function resolve(git: Git, ref: 'HEAD' | 'refs/heads/main') {
 }
 
 async function pagesAt(git: Git, commit: string): Promise<Pages> {
-  const files = await git(['ls-tree', '-z', commit, '--', 'notebook/index.md', 'notebook/entries/', 'notebook/experiments/']);
+  const files = await git(['ls-tree', '-z', commit, '--', indexPath, 'notebook/entries/', 'notebook/experiments/']);
   const paths = new Map<string, string>();
   for (const row of decoder.decode(files).split('\0').filter(Boolean)) {
     const [info, path] = row.split('\t');
@@ -50,14 +51,15 @@ async function pagesAt(git: Git, commit: string): Promise<Pages> {
     }
     paths.set(path, id);
   }
-  if (!paths.has('notebook/index.md') || paths.size > 1000 || ['entries', 'experiments'].some(
+  const index = paths.get(indexPath);
+  if (!index || paths.size > 1000 || ['entries', 'experiments'].some(
     dir => !Array.from(paths.keys()).some(path => path.startsWith(`notebook/${dir}/`)))) {
     throw Error('Incomplete notebook');
   }
-  const data = await git(['cat-file', '--batch'], Array.from(paths.values()).join('\n') + '\n');
+  paths.delete(indexPath);
+  const data = await git(['cat-file', '--batch'], [...paths.values(), index].join('\n') + '\n');
   let offset = 0;
-  const pages: Page[] = [];
-  for (const [path, id] of paths) {
+  function textOf(id: string) {
     const end = data.indexOf(10, offset);
     const [object, type, length] = data.toString('ascii', offset, end).split(' ');
     const start = end + 1;
@@ -65,11 +67,10 @@ async function pagesAt(git: Git, commit: string): Promise<Pages> {
     if (end < 0 || object !== id || type !== 'blob' || data[offset - 1] !== 10) throw Error('Unreadable blob');
     const text = decoder.decode(data.subarray(start, offset - 1));
     if (text.includes('\0')) throw Error('Binary page');
-    pages.push({ path, text });
+    return text;
   }
-  const [first, ...rest] = pages;
-  if (!first) throw Error('Empty notebook');
-  return [first, ...rest];
+  const notes = Array.from(paths, ([path, id]) => ({ path, text: textOf(id) }));
+  return [...notes, { path: indexPath, text: textOf(index) }];
 }
 
 async function worktree(folder: string, factory: string) {
