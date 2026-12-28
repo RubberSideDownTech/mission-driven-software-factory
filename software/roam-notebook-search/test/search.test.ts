@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { existsSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import type { Source } from '../plugin/snapshot.ts';
 import { answer, search as lookup } from '../plugin/search.ts';
 import { repository, history, intake } from './repo.ts';
 
@@ -196,6 +197,31 @@ test('a short descriptive heading can supply all the context for a changing time
       const result = answer([{ commit: hour, sources: ['current', 'main'], pages: [{ path: intake,
         text: `## November cutoff\n12:00 UTC\n## December cutoff\n${hour} UTC` }] }], question);
       assert.deepEqual(result.hits.map(h => h.excerpt), [`${hour} UTC`]);
+    }
+  }
+});
+
+test('a shown quote keeps every matching revision even when one copy ranks below the limit', () => {
+  const quote = 'Orchard tickets open.';
+  const question = 'orchard tickets';
+  for (const count of [0, 3, 4, 6]) {
+    const extra = Array.from({ length: count }, (_, i) => `- Orchard tickets for group ${i}.`);
+    const busy = ['# Orchard tickets', quote, '', ...extra].join('\n');
+    for (const side of ['current', 'main'] as const) {
+      const other: Source = side === 'main' ? 'current' : 'main';
+      const first = { commit: 'busy', sources: [side], pages: [{ path: intake, text: busy }] };
+      for (const path of [intake, history]) {
+        const second = { commit: 'quiet', sources: [other], pages: [{ path, text: `# Plan\n\n${quote}` }] };
+        const pair = side === 'main' ? [second, first] : [first, second];
+        const result = answer(pair, question);
+        assert.deepEqual(result.reports, pair.flatMap(s => answer([s], question).reports));
+        const shown = result.hits.filter(hit => hit.path === intake && hit.excerpt === quote);
+        assert.equal(shown.length, 1);
+        const locations = shown[0].citations.map(c => [c.commit, c.sources, c.start, c.end]);
+        const expected = [['busy', [side], 2, 2]];
+        if (path === intake) expected.push(['quiet', [other], 3, 3]);
+        assert.deepEqual(locations, expected, `${count} other notices on ${side}; second copy at ${path}`);
+      }
     }
   }
 });

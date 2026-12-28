@@ -202,3 +202,30 @@ Given(/^the two December deadlines follow (five shared reminders|differently wor
   repo.git('checkout', '-qb', 'trial');
   current = record(16, shared ? 5 : 4, 'check');
 });
+
+Given('main and the trial record {string} under different headings on the same page', (notice: string) => {
+  repo.put(intake, `# Plan\n\n${notice}`);
+  repo.main = repo.commit();
+  repo.git('checkout', '-qb', 'trial');
+  repo.put(intake, `# Orchard ticket reservations\n${notice}`);
+  current = repo.commit();
+});
+Given('the trial adds four more orchard ticket reservation notices', () => {
+  const notices = Array.from({ length: 4 }, (_, i) => `- Orchard ticket reservations for group ${i + 1}.`);
+  repo.put(intake, [repo.git('show', `HEAD:${intake}`), '', ...notices].join('\n'));
+  current = repo.commit();
+});
+Then('the opening notice appears once among five excerpts with its trial and main locations', () => {
+  assert.equal(result.hits.length, 5);
+  const openings = result.hits.filter(hit => hit.excerpt === 'Orchard ticket reservations open.');
+  assert.equal(openings.length, 1);
+  assert.equal(openings[0].path, intake);
+  assert.deepEqual(openings[0].citations, [
+    { sources: ['current'], commit: current, heading: 'Orchard ticket reservations', start: 2, end: 2, date: '2026-12-18' },
+    { sources: ['main'], commit: repo.main, heading: 'Plan', start: 3, end: 3, date: '2026-12-18' },
+  ]);
+  for (const cite of openings[0].citations) {
+    const lines = repo.git('show', `${cite.commit}:${intake}`).split('\n');
+    assert.equal(lines.slice(cite.start - 1, cite.end).join('\n'), openings[0].excerpt);
+  }
+});
