@@ -255,7 +255,7 @@ test('the index may be empty and stays after the other pages in a tie', async t 
   t.after(r.close);
   const index = 'notebook/index.md';
   const brief = 'notebook/experiments/dispatch.md';
-  r.put(index, '');
+  writeFileSync(join(r.root, index), '');
   r.commit();
   const miss = await search(r.root, 'saffron');
   assert.equal(miss.complete, true);
