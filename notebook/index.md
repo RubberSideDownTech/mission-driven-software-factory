@@ -4,7 +4,7 @@ We want to help mission teams learn whether software improves outcomes for peopl
 
 Start with [the SCB laboratory](../software/scb-problem/README.md) and [one doer](../software/available-assembly-lines/plain-doer/README.md). The [first experiment](experiments/commission-scb-lab.md) checks whether a fresh analyst can reconstruct a trial before we publish a baseline.
 
-**Next decision:** Which failures in the [partial calibration](entries/2026-12-26-scb-regrade.md) warrant a change to the way we build software? Start with the existing evidence. The [live checks](entries/2026-12-27-scb-readiness.md) did not establish readiness for a new comparison.
+**Next decision:** Which failures in the [plain-doer calibration](entries/2026-12-28-scb-plain-doer.md) warrant a change to the way we build software? Start with the existing evidence. The [live checks](entries/2026-12-27-scb-readiness.md) did not establish readiness for a new comparison.
 
 ## What we learned before publication
 
@@ -20,6 +20,7 @@ The dated notes preserve questions and sources from before publication. The Dece
 
 | If you need to decide… | Start here |
 |---|---|
+| What did one plain doer solve, and what would repeating the run tell us? | [Results across 36 problems](entries/2026-12-28-scb-plain-doer.md) |
 | Did correcting the grading environment change what passed? | [Calibration brief](experiments/scb-sol-medium.md) · [Same submissions, different grades](entries/2026-12-26-scb-regrade.md) · [Who chose the blocked path?](entries/2026-12-26-scb-write-contract.md) |
 | Can a clean build replace private grading packages? | [Offline installation and storage checks](entries/2026-12-26-scb-offline-build.md) |
 | Would downloading dependencies on the worker simplify grading? | [Who needs network access?](entries/2026-12-26-scb-network.md) |
