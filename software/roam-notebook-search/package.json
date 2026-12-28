@@ -1,0 +1,16 @@
+{
+  "name": "factory-notebook",
+  "version": "0.1.0",
+  "private": true,
+  "exports": { "./contract": "./plugin/contract.ts" },
+  "chord": { "plugins": ["plugin"] },
+  "type": "module",
+  "engines": {"node": ">=26.15.1"},
+  "peerDependencies": {"@earendil-works/pi-roam": "^1.11.0"},
+  "devDependencies": {"@earendil-works/pi-roam": "1.11.0", "@types/node": "26.6.12"},
+  "scripts": {
+    "check": "bun check --no-script && pi-roam plugin check .",
+    "test": "node --import @earendil-works/pi-roam/v1/testing/register --test test/*.test.ts",
+    "acceptance": "node --import @earendil-works/pi-roam/v1/testing/register ../node_modules/@cucumber/cucumber/bin/cucumber-js --import test/steps.ts test/*.feature"
+  }
+}

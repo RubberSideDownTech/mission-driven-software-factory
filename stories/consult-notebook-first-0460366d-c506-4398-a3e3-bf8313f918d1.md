@@ -1,5 +1,5 @@
 # Consult the notebook before asking the steward — 0460366d-c506-4398-a3e3-bf8313f918d1
-Status: Proposed
+Status: In progress
 Source: Factory steward’s request for a Pi Roam notebook search plugin. See [finding a lesson versus using it](../notebook/entries/2026-12-23-factory-learning.md).
 
 ## Outcome
