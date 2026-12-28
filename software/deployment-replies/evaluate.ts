@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 
 const states = {
-  pending: 'Not submitted',
+  pending: 'Not submitted. Check the selected request before running ./factory deploy.',
   accepted: 'Not verified. Follow progress with ./factory status',
   running: 'Not verified. Follow progress with ./factory status',
   failed: 'Inspect the pipeline record',
@@ -147,6 +147,8 @@ try {
       if (total === 1) {
         const swapped = actual.stdout.replace('east-2 | Release: r18', 'r18 | Release: east-2')
         assert.throws(() => check(example, { ...actual, stdout: swapped }), assert.AssertionError)
+        const truncated = actual.stdout.replace(/Next: .*/, 'Next: Not submitted.')
+        assert.throws(() => check(example, { ...actual, stdout: truncated }), assert.AssertionError)
       }
     } catch (error) {
       if (!(error instanceof assert.AssertionError)) throw error
