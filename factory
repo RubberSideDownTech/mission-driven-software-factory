@@ -1,0 +1,15 @@
+#!/bin/sh
+component="${0%/*}/software/factory-deployment"
+if { [ "$#" -eq 1 ] && [ "$1" = --help ]; } ||
+   { [ "$#" -eq 2 ] && [ "$1" = doctor ] && [ "$2" = --help ]; }; then
+  exec /bin/cat "$component/usage.txt"
+fi
+if [ "${1-}" = doctor ] && [ "$#" -ne 1 ]; then
+  echo 'Invalid invocation. Run ./factory doctor without options, or see ./factory doctor --help.' >&2
+  exit 2
+fi
+if ! command -v bun >/dev/null 2>&1; then
+  echo 'MISSING  Bun runtime. Install Bun 1.4.5 (https://bun.sh), then run ./factory --help. Checks incomplete.' >&2
+  exit 1
+fi
+exec bun --no-env-file --no-install "$component/cli.ts" "$@"

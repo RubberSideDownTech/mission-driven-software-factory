@@ -1,0 +1,41 @@
+Factory deployment | Run from the repository root (Bun 1.4.5 recommended).
+
+  ./factory doctor    Check local setup, GCP and Tailscale together (read-only).
+  ./factory deploy    Submit once to the configured delivery pipeline. A live
+                      deployment can create resources and incur charges.
+  ./factory status    Read the selected request without submitting or retrying.
+  ./factory --help    Show this help without contacting the pipeline.
+
+Before deploy or status, obtain both settings from the protected pipeline setup
+outside this checkout. Export them in your shell, not in a .env file:
+  FACTORY_PIPELINE_SOCKET  Absolute Unix socket path (at most 100 bytes).
+  FACTORY_REQUEST_ID       Nonsecret request ID (1–96 ASCII letters, digits,
+                           dots, underscores or hyphens; first alphanumeric).
+No defaults. Use the same settings to resume from another checkout. The pipeline
+binds the ID to a target, reviewed release and limits, and verifies authorization
+independently. Do not supply credentials. No Pi or model is needed.
+This checkout ships a client and a test service, not a live pipeline.
+For a local simulation see software/factory-deployment/commands.md.
+
+The pipeline keeps the record. The CLI prints the ID, target, release, reported
+state, resources, estimated cost and next step. Acceptance is not verification.
+SIMULATION is not live evidence. An existing ID cannot start a second deployment.
+If a reply is lost, run ./factory status for that ID. Do not submit again.
+
+Deploy and status:
+Exit 0: help or a valid pipeline result, including refused, failed or unknown.
+Exit 1: missing setup or no usable reply. Exit 2: invalid invocation.
+
+./factory doctor | One read-only prerequisite report with corrective steps.
+Use a reviewed copy in a trusted operator terminal outside the agent workspace.
+Doctor checks Bun and the two local settings above without contacting the
+pipeline. It also uses gcloud and tailscale on PATH, even with settings missing.
+It contacts Google using the active account and project (gcloud config list),
+checks billing, Compute Engine API and compute/zone, and checks this device's
+Tailscale connection. Confirm the reported project and zone before proceeding.
+In an identified devcontainer only local checks run; the rest report UNKNOWN.
+No sign-in, settings changes or deployment. Tools may refresh login caches or
+write logs. The CLI saves no report. A pass does not establish authorization,
+pipeline reachability, quota, cost, private access or deployment success.
+Exit 0: all checks passed. 3: known problems only. 1: any incomplete checks
+(including blocked checks or missing runtime). 2: invalid invocation.
