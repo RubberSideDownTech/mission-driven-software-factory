@@ -173,3 +173,31 @@ Then('the cited answer under that heading is {string}', (time: string) => {
     commit: current, sources: ['current', 'main'], start: 2, end: 2, heading, date: '2026-12-18',
   }] }]);
 });
+
+Given('main has one brief mention of orchard tickets and the trial replaces it with five stronger matches on another page', () => {
+  repo.put(intake, 'Orchard tickets were available.');
+  repo.main = repo.commit();
+  repo.git('checkout', '-qb', 'trial');
+  repo.put(intake, 'Intake is closed.');
+  repo.put(badge, Array.from({ length: 5 }, (_, i) => `- Orchard ticket reservations for group ${i + 1}.`).join('\n'));
+  current = repo.commit();
+});
+Then('all five displayed excerpts cite only the trial', () => {
+  assert.equal(result.hits.length, 5);
+  for (const hit of result.hits) {
+    assert.equal(hit.path, badge);
+    assert.deepEqual(hit.citations.map(c => c.commit), [current]);
+  }
+});
+
+Given(/^the two December deadlines follow (five shared reminders|differently worded reminders)$/, (context: string) => {
+  function record(hour: number, count: number, verb: string) {
+    const reminders = Array.from({ length: count }, (_, i) => `- Reminder ${i + 1}: ${verb} the December intake cutoff for the trial.`);
+    repo.put(intake, ['# Trial intake', ...reminders, '', `The December intake cutoff for the trial is ${hour}:00 UTC.`].join('\n'));
+    return repo.commit();
+  }
+  const shared = context === 'five shared reminders';
+  repo.main = record(17, shared ? 5 : 1, shared ? 'check' : 'confirm');
+  repo.git('checkout', '-qb', 'trial');
+  current = record(16, shared ? 5 : 4, 'check');
+});

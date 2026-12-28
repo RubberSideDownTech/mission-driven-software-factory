@@ -12,6 +12,9 @@ function words(text: string) {
 type Citation = { sources: Source[]; commit: string; start: number; end: number; heading?: string; date?: string };
 type Hit = { path: string; excerpt: string; citations: Citation[] };
 
+const maxExcerpt = 1200;
+const overlap = 300;
+
 function* passages({ path, text }: Page, sources: Source[], commit: string): Generator<Hit> {
   const lines = text.split(/\r?\n/);
   const date = path.split('/').at(-1)?.match(/^\d{4}-\d\d-\d\d/)?.[0]
@@ -26,12 +29,13 @@ function* passages({ path, text }: Page, sources: Source[], commit: string): Gen
       heading = title[1].slice(0, 240);
       continue;
     }
-    while (lines[i]?.trim() && !/^(?:#|[-*] |\|)/.test(lines[i]) && line.length + lines[i].length < 1200) {
+    while (lines[i]?.trim() && !/^(?:#|[-*] |\|)/.test(lines[i]) && line.length + lines[i].length < maxExcerpt) {
       line += `\n${lines[i++]}`;
     }
-    for (let offset = 0; offset < line.length; offset += 1200) {
-      const excerpt = line.slice(offset, offset + 1200);
+    for (let offset = 0; ; offset += maxExcerpt - overlap) {
+      const excerpt = line.slice(offset, offset + maxExcerpt);
       yield { path, excerpt, citations: [{ sources, commit, start, end: i, heading, date }] };
+      if (offset + excerpt.length >= line.length) break;
     }
   }
 }
@@ -67,55 +71,48 @@ function ranked(hits: Hit[], question: string) {
     let score = 0;
     let matches = 0;
     let direct = false;
+    let headingMatches = 0;
     for (const { term, weight } of terms) {
       if (!body.has(term) && !inContext(row, term)) continue;
       direct ||= body.has(term);
+      if (heading.has(term)) headingMatches++;
       matches++;
       score += weight * ((body.has(term) ? 1 : 0) + (inContext(row, term) ? 0.65 : 0));
     }
-    const named = query.length >= 2 && query.every(term => heading.has(term));
+    const named = headingMatches >= 2 && headingMatches >= query.length * 0.75;
     return { hit, score, matches, direct: direct || named };
   }).filter(row => row.direct && row.matches >= required)
     .sort((a, b) => b.score - a.score).map(row => row.hit);
 }
 
-function closestVariant(hit: Hit, matches: Hit[]) {
-  const [citation] = hit.citations;
-  const original = words(hit.excerpt);
-  let best: Hit | undefined;
-  let highest = -1;
-  for (const other of matches) {
-    const [source] = other.citations;
-    if (other.path !== hit.path || other.citations.length !== 1
-      || source.commit === citation.commit || source.heading !== citation.heading) continue;
-    const candidate = words(other.excerpt);
-    const common = [...candidate].filter(term => original.has(term)).length;
-    const similarity = common / Math.max(1, original.size + candidate.size - common);
-    if (similarity > highest) {
-      highest = similarity;
-      best = other;
-    }
+function contrast(matches: Hit[]) {
+  const sections = new Map<string, Hit>();
+  const forms = new Map<string, Hit>();
+  let fallback: Hit[] | undefined;
+  for (const hit of matches) {
+    if (hit.citations.length !== 1) continue;
+    const [citation] = hit.citations;
+    const section = `${hit.path}\0${citation.heading ?? ''}`;
+    const form = `${section}\0${hit.excerpt.replace(/\p{N}+/gu, '#')}`;
+    const variant = forms.get(form);
+    if (!variant) forms.set(form, hit);
+    else if (variant.citations[0].commit !== citation.commit) return [variant, hit];
+    const peer = sections.get(section);
+    if (!peer) sections.set(section, hit);
+    else if (peer.citations[0].commit !== citation.commit) fallback ??= [peer, hit];
   }
-  return best;
+  return fallback ?? [];
 }
 
 function select(matches: Hit[]) {
   const limit = 5;
-  const top = matches.slice(0, limit);
-  if (matches.length <= limit) return top;
-  for (const hit of top) {
-    if (hit.citations.length !== 1) continue;
-    const other = closestVariant(hit, matches);
-    if (!other) continue;
-    const pair = [closestVariant(other, matches) ?? hit, other];
-    const selected = new Set(pair);
-    for (const candidate of top) {
-      if (selected.size === limit) break;
-      selected.add(candidate);
-    }
-    return matches.filter(candidate => selected.has(candidate));
+  if (matches.length <= limit) return matches;
+  const selected = new Set(contrast(matches));
+  for (const hit of matches) {
+    if (selected.size === limit) break;
+    selected.add(hit);
   }
-  return top;
+  return matches.filter(hit => selected.has(hit));
 }
 
 export function answer(snapshots: Snapshot[], question: string) {

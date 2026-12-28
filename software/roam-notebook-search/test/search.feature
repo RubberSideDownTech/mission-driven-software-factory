@@ -76,6 +76,29 @@ Feature: Consult the notebook before asking the steward
     Given a heading names the December intake cutoff above the time "17:00 UTC"
     When it asks "What is the December intake cutoff?"
     Then the cited answer under that heading is "17:00 UTC"
+    When it asks "What time is the December intake cutoff?"
+    Then the cited answer under that heading is "17:00 UTC"
     When the time under that heading changes to "18:00 UTC"
-    And it asks "What is the December intake cutoff?"
+    And it asks "What time is the December intake cutoff?"
     Then the cited answer under that heading is "18:00 UTC"
+    When it asks "What is the December intake cutoff?"
+    Then the cited answer under that heading is "18:00 UTC"
+
+  @ac-4
+  Scenario: An omitted match still counts for its revision
+    Given main has one brief mention of orchard tickets and the trial replaces it with five stronger matches on another page
+    When it asks "orchard ticket reservations"
+    Then all five displayed excerpts cite only the trial
+    And both revisions report matches despite truncation
+
+  @ac-3 @ac-9
+  Scenario Outline: Compare revised deadlines even when other text appears on both branches
+    Given the two December deadlines follow <context>
+    When it asks "What is the December intake cutoff for the trial?"
+    Then the two cutoffs are visible with their own source revisions
+    And both revisions report matches despite truncation
+
+    Examples:
+      | context                      |
+      | five shared reminders        |
+      | differently worded reminders |

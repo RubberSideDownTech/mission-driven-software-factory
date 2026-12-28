@@ -150,3 +150,16 @@ test('a shared line cannot inherit relevance from a different revision’s headi
   assert.deepEqual(result.reports.map(row => row.status), ['matches', 'no match']);
   assert.deepEqual(result.hits[0].citations.map(c => c.heading), ['December']);
 });
+
+test('keep the answer with its query terms across a long line boundary', () => {
+  const prefix = 'Background. '.repeat(98) + 'The December cutoff is: ';
+  assert.equal(prefix.length, 1200);
+  const result = answer(['16:00', '17:00'].map((hour, i) => ({
+    commit: `revision-${i}`, sources: [i ? 'main' : 'current'], pages: [{ path: intake, text: `# Plan\n${prefix}${hour} UTC.` }],
+  })), 'December cutoff');
+  for (const [i, hour] of ['16:00', '17:00'].entries()) {
+    const hit = result.hits.find(h => h.excerpt.includes(`December cutoff is: ${hour}`));
+    assert.ok(hit && hit.excerpt.length <= 1200);
+    assert.deepEqual(hit.citations.map(c => [c.commit, c.start, c.end]), [[`revision-${i}`, 2, 2]]);
+  }
+});
