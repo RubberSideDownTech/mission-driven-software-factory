@@ -93,7 +93,8 @@ function check({ action, reply, usable }: Case, actual: Observation) {
     'Estimated monthly cost: ' + (monthlyUsd === null ? 'unknown' : 'USD ' + monthlyUsd),
     ...result === 'existing' ? ['Already submitted. Nothing new started.'] : []
   ])
-  assert.ok(advice?.startsWith('Next: ') && advice.includes(states[state]), advice)
+  assert.ok(advice)
+  assert.ok(advice.startsWith('Next: ') && advice.includes(states[state]), advice)
   if (state !== 'pending') assert.doesNotMatch(advice, /\.\/factory deploy/)
 }
 
