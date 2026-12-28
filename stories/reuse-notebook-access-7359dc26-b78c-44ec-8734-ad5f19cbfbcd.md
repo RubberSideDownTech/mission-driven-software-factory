@@ -18,7 +18,7 @@ At `c9596be`, the [session test](../software/roam-notebook-search/test/smoke.tes
 ### AC-2 — Stay in the caller’s worktree
 - [ ] **When** agents search from the main checkout and from a linked worktree of the same repository, **then** each sees only its own committed HEAD and local main. A branch-only brief is visible to the latter, never to the former. Preserve the [original search, citation, evidence and comparison promises](consult-notebook-first-0460366d-c506-4398-a3e3-bf8313f918d1.md#ac-2), including read-only boundaries, setup and rollback without changing notebook contents.
 
-The [linked worktree scenario](../software/roam-notebook-search/test/access.feature) and [local trial](../notebook/entries/2026-12-28-notebook-search.md#later-on-december-28-installation-and-access-were-different-checks) exercised both locations. The independent walkthrough of setup and rollback remains outstanding. The earlier paired comparison was not repeated for the revised cue.
+The [linked worktree scenario](../software/roam-notebook-search/test/access.feature) and [local trial](../notebook/entries/2026-12-28-notebook-search.md#later-on-december-28-installation-and-access-were-different-checks) exercised both locations. The independent walkthrough of setup and rollback remains outstanding. The [December 28 follow-up](../notebook/entries/2026-12-28-notebook-search.md#december-28-review-a-citation-can-borrow-the-wrong-context) repeats the paired comparison at `d04bc38`.
 
 <a id="ac-3"></a>
 
