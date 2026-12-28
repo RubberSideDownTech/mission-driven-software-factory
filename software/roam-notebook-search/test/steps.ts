@@ -190,13 +190,14 @@ Then('all five displayed excerpts cite only the trial', () => {
   }
 });
 
-Given(/^the two December deadlines follow (five shared reminders|differently worded reminders)$/, (context: string) => {
+Given(/^the two December deadlines follow (five shared reminders|differently worded reminders|one renumbered reminder)$/, (context: string) => {
   function record(hour: number, count: number, verb: string) {
     const reminders = Array.from({ length: count }, (_, i) => `- Reminder ${i + 1}: ${verb} the December intake cutoff for the trial.`);
+    if (hour === 16 && context === 'one renumbered reminder') reminders[0] = reminders[0].replace('1:', '6:');
     repo.put(intake, ['# Trial intake', ...reminders, '', `The December intake cutoff for the trial is ${hour}:00 UTC.`].join('\n'));
     return repo.commit();
   }
-  const shared = context === 'five shared reminders';
+  const shared = context !== 'differently worded reminders';
   repo.main = record(17, shared ? 5 : 1, shared ? 'check' : 'confirm');
   repo.git('checkout', '-qb', 'trial');
   current = record(16, shared ? 5 : 4, 'check');

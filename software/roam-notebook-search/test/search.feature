@@ -102,3 +102,4 @@ Feature: Consult the notebook before asking the steward
       | context                      |
       | five shared reminders        |
       | differently worded reminders |
+      | one renumbered reminder      |

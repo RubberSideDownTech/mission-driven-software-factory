@@ -163,3 +163,39 @@ test('keep the answer with its query terms across a long line boundary', () => {
     assert.deepEqual(hit.citations.map(c => [c.commit, c.start, c.end]), [[`revision-${i}`, 2, 2]]);
   }
 });
+
+test('the same time in two sections preserves the changed section as well as the unchanged one', () => {
+  const result = answer(['16:00', '17:00'].map((hour, i) => ({
+    commit: `revision-${i}`, sources: [i ? 'main' : 'current'], pages: [{ path: intake,
+      text: `# December intake cutoff — East\n16:00 UTC\n# December intake cutoff — West\n${hour} UTC` }],
+  })), 'December intake cutoff');
+  assert.equal(result.hits.length, 2);
+  assert.equal(result.truncated, false);
+  assert.deepEqual(result.hits.flatMap(hit => hit.citations.map(c =>
+    [hit.excerpt, c.commit, c.heading?.split(' — ')[1], c.start])).sort(), [
+    ['16:00 UTC', 'revision-0', 'East', 2], ['16:00 UTC', 'revision-0', 'West', 4],
+    ['16:00 UTC', 'revision-1', 'East', 2], ['17:00 UTC', 'revision-1', 'West', 4],
+  ]);
+});
+
+test('a soft line break before a changed answer keeps its supporting words and both lines', () => {
+  const prefix = 'Background. '.repeat(98) + 'The December cutoff is:';
+  const result = answer(['16:00', '17:00'].map((hour, i) => ({
+    commit: `revision-${i}`, sources: [i ? 'main' : 'current'], pages: [{ path: intake, text: `# Plan\n${prefix}\n${hour} UTC.` }],
+  })), 'December cutoff');
+  for (const [i, hour] of ['16:00', '17:00'].entries()) {
+    const hit = result.hits.find(h => h.excerpt.includes(`December cutoff is:\n${hour}`));
+    assert.ok(hit && hit.excerpt.length <= 1200);
+    assert.deepEqual(hit.citations.map(c => [c.commit, c.start, c.end]), [[`revision-${i}`, 2, 3]]);
+  }
+});
+
+test('a short descriptive heading can supply all the context for a changing time', () => {
+  for (const hour of ['16:00', '17:00']) {
+    for (const question of ['December cutoff', 'What time is the December cutoff?']) {
+      const result = answer([{ commit: hour, sources: ['current', 'main'], pages: [{ path: intake,
+        text: `## November cutoff\n12:00 UTC\n## December cutoff\n${hour} UTC` }] }], question);
+      assert.deepEqual(result.hits.map(h => h.excerpt), [`${hour} UTC`]);
+    }
+  }
+});
