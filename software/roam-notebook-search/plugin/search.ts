@@ -92,6 +92,6 @@ export function answer(snapshots: Snapshot[], question: string) {
   };
 }
 
-export async function search(root: string, question: string, signal?: AbortSignal) {
-  return answer(await snapshots(root, signal), question);
+export async function search(root: string, question: string, factory: string, signal?: AbortSignal) {
+  return answer(await snapshots(root, factory, signal), question);
 }

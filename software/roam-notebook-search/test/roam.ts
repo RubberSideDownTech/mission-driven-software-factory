@@ -1,30 +1,32 @@
-import { agentTool, BACKGROUND_CONTEXT as ctx } from '@earendil-works/pi-roam/v1';
+import { BACKGROUND_CONTEXT as ctx } from '@earendil-works/pi-roam/v1';
 import { ThisDevice } from '@earendil-works/pi-roam/v1/environments';
-import { makeThing, Things } from '@earendil-works/pi-roam/v1/server';
 import { builtInPlugin, ids, owner, TEST_MODEL_PROVIDER, testHarness, testServer, thingsStore, type TestHarness } from '@earendil-works/pi-roam/v1/testing';
 import { fauxAssistantMessage, fauxToolCall } from '@earendil-works/pi-roam/v1/worker';
-import { Notebook } from '../plugin/contract.ts';
+import { toolName as name } from '../plugin/contract.ts';
 
-export const name = agentTool(Notebook.name, 'search');
+export { name };
 
 export async function deployment() {
   const server = await testServer({ plugins: ['plugin', TEST_MODEL_PROVIDER] }, ctx);
   const store = await thingsStore(server.host, ctx);
-  const by = await owner(server, ctx);
   const device = (await store.placesIn(store.pi, ctx)).find(row => row.kind === ThisDevice.name)!;
+  const original = process.env.FACTORY_CHECKOUT;
   return {
-    server, store,
-    open: (root: string) => testHarness(server, {
-      plugins: ['plugin', builtInPlugin('environments')],
-      location: { machine: ids.thing(device.thing, ThisDevice), folder: ids.folder(root) },
+    open: (root?: string, plugin = true) => testHarness(server, {
+      plugins: [...(plugin ? ['plugin'] : []), builtInPlugin('environments'), builtInPlugin('tools')],
+      location: root ? { machine: ids.thing(device.thing, ThisDevice), folder: ids.folder(root) } : undefined,
     }, ctx),
-    enable: (root: string, workspace = store.pi) => server.host.root(async context => {
-      const { thing } = await makeThing(await context.get(Things, {}), Notebook, {
-        workspace, name: 'Notebook', input: { root }, by: { kind: 'person', person: by.person },
-      }, context);
-      return thing;
-    }, ctx),
-    close: () => server.close(ctx),
+    withdraw: async (session: TestHarness) => {
+      const coding = (await store.placesIn(store.pi, ctx)).find(row => String(row.kind) === 'pi.tools.coding')!;
+      const by = await owner(server, ctx);
+      await store.make({ workspace: session.workspace, kind: coding.kind, name: 'No read',
+        input: { disabled: ['read'] }, by: { kind: 'person', person: by.person } }, ctx);
+    },
+    close: async () => {
+      if (original === undefined) delete process.env.FACTORY_CHECKOUT;
+      else process.env.FACTORY_CHECKOUT = original;
+      await server.close(ctx);
+    },
   };
 }
 

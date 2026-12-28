@@ -10,8 +10,8 @@ Feature: Consult the notebook before asking the steward
     When it asks "Which Daytona version did the team choose for Roam experiments and which for existing Fabro runs?"
     Then it receives one dated platform passage distinguishing v2 and v0 with lines, section and path
     And one searched commit is labeled both current and main
-    When the operator withdraws notebook access
-    Then a new session no longer sees the search tool and the notebook is unchanged
+    When a new session starts without the plugin
+    Then it no longer sees the search tool and the notebook is unchanged
 
   @ac-2 @ac-3 @ac-4 @ac-6
   Scenario: The scheduling proposal belongs to the experiment, not to main

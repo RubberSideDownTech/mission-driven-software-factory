@@ -1,6 +1,6 @@
 import { execFile } from 'node:child_process';
 import { lstat, readFile, realpath } from 'node:fs/promises';
-import { join, resolve as absolute } from 'node:path';
+import { dirname, join, resolve as absolute } from 'node:path';
 
 export type Page = { path: string; text: string };
 export type Source = 'current' | 'main';
@@ -15,10 +15,10 @@ const decoder = new TextDecoder('utf-8', { fatal: true });
 
 type Git = (args: string[], input?: string) => Promise<Buffer>;
 
-function repository(root: string, signal?: AbortSignal): Git {
+function repository(root: string, admin: string, signal?: AbortSignal): Git {
   return (args, input) => new Promise((resolve, reject) => {
     const child = execFile('/usr/local/bin/git', ['--no-replace-objects', '--no-lazy-fetch',
-      '--git-dir=.git', ...args], {
+      `--git-dir=${admin}`, ...args], {
       cwd: root, signal, timeout: 5000, maxBuffer: maxBytes, encoding: 'buffer',
       env: { GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: '/dev/null', GIT_OPTIONAL_LOCKS: '0',
         GIT_ALLOW_PROTOCOL: '', GIT_TERMINAL_PROMPT: '0', LC_ALL: 'C' },
@@ -67,27 +67,41 @@ async function pagesAt(git: Git, commit: string): Promise<Page[]> {
   return pages;
 }
 
-async function worktree(root: string) {
-  if (await realpath(root) !== root) return false;
-  const marker = join(root, '.git');
-  const stat = await lstat(marker);
-  if (stat.isDirectory()) return true;
-  if (!stat.isFile() || stat.size > 8192) return false;
-  const target = (await readFile(marker, 'utf8')).trim().match(/^gitdir: (.+)$/)?.[1];
-  if (!target) return false;
-  const admin = absolute(root, target);
-  if (!/\/\.git\/worktrees\/[^/]+$/.test(admin) || await realpath(admin) !== admin) return false;
-  const link = join(admin, 'gitdir');
-  if (!(await lstat(link)).isFile()) return false;
-  return absolute(admin, (await readFile(link, 'utf8')).trim()) === marker;
+async function worktree(folder: string, factory: string) {
+  if (!factory.startsWith('/') || await realpath(folder) !== folder) return;
+  let root = folder;
+  while (true) {
+    const marker = join(root, '.git');
+    const stat = await lstat(marker).catch(error => {
+      if (error.code !== 'ENOENT') throw error;
+    });
+    if (!stat) {
+      if (dirname(root) === root) return;
+      root = dirname(root);
+      continue;
+    }
+    if (stat.isDirectory()) return root === factory ? { root, admin: marker } : undefined;
+    if (!stat.isFile() || stat.size > 8192) return;
+    const target = (await readFile(marker, 'utf8')).trim().match(/^gitdir: (.+)$/)?.[1];
+    if (!target) return;
+    const admin = absolute(root, target);
+    if (dirname(admin) !== join(factory, '.git/worktrees')) return;
+    if (await realpath(admin) !== admin) return;
+    for (const [file, expected] of [['gitdir', marker], ['commondir', dirname(dirname(admin))]]) {
+      const link = join(admin, file);
+      if (!(await lstat(link)).isFile() || absolute(admin, (await readFile(link, 'utf8')).trim()) !== expected) return;
+    }
+    return { root, admin };
+  }
 }
 
-export async function snapshots(root: string, signal?: AbortSignal): Promise<Snapshot[]> {
-  const git = repository(root, signal);
+export async function snapshots(root: string, factory: string, signal?: AbortSignal): Promise<Snapshot[]> {
+  const checkout = await worktree(root, factory).catch(() => undefined);
+  if (!checkout) return [{ sources: ['current'] }, { sources: ['main'] }];
+  const git = repository(checkout.root, checkout.admin, signal);
   const groups: Snapshot[] = [];
-  const trusted = await worktree(root).catch(() => false);
   for (const source of ['current', 'main'] as const) {
-    const commit = trusted ? await resolve(git, source === 'current' ? 'HEAD' : 'refs/heads/main').catch(() => undefined) : undefined;
+    const commit = await resolve(git, source === 'current' ? 'HEAD' : 'refs/heads/main').catch(() => undefined);
     const shared = commit && groups.find(group => group.commit === commit);
     if (shared) shared.sources.push(source);
     else groups.push({ sources: [source], commit });

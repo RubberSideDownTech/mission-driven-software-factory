@@ -12,7 +12,6 @@ setDefaultTimeout(30000);
 let app: Awaited<ReturnType<typeof deployment>>;
 let repo: ReturnType<typeof repository>;
 let session: TestHarness;
-let grant: Awaited<ReturnType<typeof app.enable>> | undefined;
 let result: ReturnType<typeof answer>;
 let current: string;
 const badge = 'notebook/entries/visitors.md';
@@ -20,21 +19,15 @@ const badge = 'notebook/entries/visitors.md';
 BeforeAll(async () => { app = await deployment(); });
 AfterAll(async () => { await app.close(); });
 
-async function withdraw() {
-  if (grant) await app.store.remove({ workspace: app.store.pi, thing: grant }, ctx);
-  grant = undefined;
-}
-
 After(async () => {
   await session.close(ctx);
-  await withdraw();
   repo.close();
 });
 
 Given('an authorized local project with a notebook on main', async () => {
   repo = repository();
   current = repo.main;
-  grant = await app.enable(repo.root);
+  process.env.FACTORY_CHECKOUT = repo.root;
   session = await app.open(repo.root);
 });
 
@@ -61,10 +54,13 @@ Then('it receives one dated platform passage distinguishing v2 and v0 with lines
 Then('one searched commit is labeled both current and main', () => {
   assert.deepEqual(result.reports, [{ sources: ['current', 'main'], commit: current, status: 'matches' }]);
 });
-When('the operator withdraws notebook access', withdraw);
-Then('a new session no longer sees the search tool and the notebook is unchanged', async () => {
-  const next = await app.open(repo.root);
-  try { assert.equal(await discover(next), undefined); } finally { await next.close(ctx); }
+
+When('a new session starts without the plugin', async () => {
+  await session.close(ctx);
+  session = await app.open(repo.root, false);
+});
+Then('it no longer sees the search tool and the notebook is unchanged', async () => {
+  assert.equal(await discover(session), undefined);
   assert.equal(repo.git('rev-parse', 'HEAD'), current);
   assert.equal(repo.git('status', '--porcelain'), '');
 });
@@ -119,4 +115,22 @@ Then('one platform excerpt cites both revisions', () => {
   assert.equal(result.hits.length, 1);
   assert.equal(result.hits[0].path, history);
   assert.deepEqual(result.hits[0].citations.map(c => c.commit), [current, repo.main]);
+});
+
+Given('the scheduling amendment is committed only in a linked trial worktree', () => {
+  current = repo.branch();
+  repo.git('checkout', '-q', 'main');
+  repo.git('worktree', 'add', '--quiet', join(repo.root, 'linked'), 'trial');
+});
+When('a new session starts in the trial worktree without notebook configuration', async () => {
+  await session.close(ctx);
+  session = await app.open(join(repo.root, 'linked'));
+  cue = await discover(session);
+});
+When('the session loses its file read tool', async () => { await app.withdraw(session); });
+Then('asking the same question is denied without revealing any notebook text or revision', async () => {
+  const reply = await query(session, 'Which Daytona version for Roam experiments?');
+  assert.ok(reply?.isError, reply?.text);
+  assert.match(reply.text, /Factory notebook unavailable/);
+  assert.doesNotMatch(reply.text, /Daytona|notebook\/entries|[0-9a-f]{40}/);
 });

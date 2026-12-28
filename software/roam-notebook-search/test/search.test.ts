@@ -3,8 +3,10 @@ import assert from 'node:assert/strict';
 import { existsSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { answer, search } from '../plugin/search.ts';
+import { answer, search as lookup } from '../plugin/search.ts';
 import { repository, history, intake } from './repo.ts';
+
+const search = (folder: string, question: string, factory = folder) => lookup(folder, question, factory);
 
 test('only regular notebook pages are searchable, never links, private directories or raw material', async t => {
   const r = repository();
@@ -37,10 +39,10 @@ test('linked worktree reads its own HEAD, not uncommitted changes or another wor
   const linked = join(r.root, 'sibling');
   r.git('worktree', 'add', '--quiet', linked, 'main');
   writeFileSync(join(linked, history), 'hidden sentinel');
-  const result = await search(linked, 'Roam Daytona');
+  const result = await search(linked, 'Roam Daytona', r.root);
   assert.deepEqual(result.reports, [{ sources: ['current', 'main'], commit: r.main, status: 'matches' }]);
   assert.doesNotMatch(JSON.stringify(result), new RegExp(`hidden sentinel|${trial}`));
-  assert.deepEqual((await search(linked, 'scheduling amendment')).hits, []);
+  assert.deepEqual((await search(linked, 'scheduling amendment', r.root)).hits, []);
 });
 
 test('directory symlinks, root aliases, redirected git files and absent repositories fail closed', async t => {
@@ -120,5 +122,23 @@ test('concurrent lookups must not lose fast Git replies on either revision', asy
       assert.ok(result.complete);
       assert.equal(result.hits[0].citations.length, 2);
     }
+  }
+});
+
+test('neither a foreign linked checkout nor a copied worktree pointer can select a revision', async t => {
+  const factory = repository();
+  const other = repository();
+  t.after(factory.close);
+  t.after(other.close);
+  const foreign = join(other.root, 'foreign');
+  const linked = join(factory.root, 'linked');
+  other.git('worktree', 'add', '--quiet', '--detach', foreign);
+  factory.git('worktree', 'add', '--quiet', '--detach', linked);
+  const forged = join(other.root, 'notebook');
+  writeFileSync(join(forged, '.git'), `gitdir: ${factory.root}/.git/worktrees/linked\n`);
+  for (const dir of [foreign, forged]) {
+    const result = await search(dir, 'Roam Daytona', factory.root);
+    assert.ok(result.reports.every(row => row.status === 'unavailable' && !row.commit));
+    assert.deepEqual(result.hits, []);
   }
 });
