@@ -40,6 +40,7 @@ The dated notes preserve questions and sources from before publication. The Dece
 | Can a client agent use more machines than intended? | [Private workspaces, inherited grants and missing rules](entries/2026-12-27-roam-grants.md) |
 | Which notebook entry applies now? | [Follow later instructions without losing earlier evidence](entries/2026-12-27-reading-the-notebook.md) |
 | What would prove the factory can run without my workstation? | [Browser preflight](entries/2026-12-24-roam-cloud-trial.md) · [Cloud acceptance checks](experiments/roam-cloud-factory.md) · [What a restart and passing tests missed](entries/2026-12-24-roam-offline-rehearsal.md) |
+| Can Fabro use more workers without Daytona? | [Provider compatibility, credits and the Docker alternative](entries/2026-12-28-scb-orchestration.md) |
 | Which Daytona should we use? | [Roam experiments on v2 (.com); existing Fabro and SCB runs on v0 (.io)](entries/2026-12-24-roam-daytona.md) |
 | Can we recover work after deleting a worker? | [Trial plan](experiments/roam-daytona-v2.md) · [Restored edit, regional placement and cost](entries/2026-12-24-roam-worker-recovery.md) |
 | Will the next agent clean up without a reminder? | [What we removed, what we kept and how to check the new instruction](entries/2026-12-23-cleanup.md) |
