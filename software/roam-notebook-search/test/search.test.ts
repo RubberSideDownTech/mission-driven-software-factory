@@ -109,3 +109,16 @@ test('a longer, compound question retains the supporting passage without importi
   ]);
   assert.match(result.hits[0].excerpt, /capacity permits/);
 });
+
+test('concurrent lookups must not lose fast Git replies on either revision', async t => {
+  const r = repository();
+  t.after(r.close);
+  r.branch();
+  for (let batch = 0; batch < 20; batch++) {
+    const results = await Promise.all(Array.from({ length: 4 }, () => search(r.root, 'Daytona Roam')));
+    for (const result of results) {
+      assert.ok(result.complete);
+      assert.equal(result.hits[0].citations.length, 2);
+    }
+  }
+});

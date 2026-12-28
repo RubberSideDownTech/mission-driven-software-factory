@@ -16,7 +16,7 @@ const decoder = new TextDecoder('utf-8', { fatal: true });
 type Git = (args: string[], input?: string) => Promise<Buffer>;
 
 function repository(root: string, signal?: AbortSignal): Git {
-  return (args, input = '') => new Promise((resolve, reject) => {
+  return (args, input) => new Promise((resolve, reject) => {
     const child = execFile('/usr/local/bin/git', ['--no-replace-objects', '--no-lazy-fetch',
       '--git-dir=.git', ...args], {
       cwd: root, signal, timeout: 5000, maxBuffer: maxBytes, encoding: 'buffer',
