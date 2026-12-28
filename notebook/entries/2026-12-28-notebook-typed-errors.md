@@ -61,3 +61,18 @@ With the [isolated toolchain](../../software/roam-notebook-search/guide.md#try-i
 Effect 4.2.2 was not a drop-in import. The plugin-only fixture lacked a dependency declaration. Loading the development tree as a package then failed to resolve a host API within the allowed build boundary. For the passing run we declared the exact dependency, staged a clean package with the plugin and installed Effect, and supplied the dependency to the rollout fixture too. The assertions stayed the same. These were isolated Pi Roam 1.11.0 test servers, not an installed upgrade. The private notebook verification record retains the variants, diagnostics, setup failures and check outputs.
 
 One local catch currently serves the whole page read. We would revisit the extra packaging if different failures required different recovery across several operations. This comparison says nothing about whether the same choice is right for a larger workflow.
+
+## Follow-up · 2026-12-28: Did either new test become redundant?
+
+**Keep both.** We previously counted mistakes rejected by the compiler. That doesn't count tests we can remove. A test that catches one of those mistakes may also be the only check on another promise.
+
+We reviewed the two cases added at `a742777` against [AC-4](../../stories/consult-notebook-first-0460366d-c506-4398-a3e3-bf8313f918d1.md#ac-4). Before checking, we predicted each would uniquely catch one of the mistakes below. We changed one thing at a time in disposable copies of `69c811d` and the Effect variant above. No test was disabled. Both unmodified versions passed all 18 Node tests and 17 acceptance scenarios. All four faulty copies also passed strict type checking.
+
+| Deliberate change | Only failing check in each version |
+|---|---|
+| In `pagesAt`, stop requiring the index. The other pages still satisfy the nonempty type. | [Shared commit without an index](../../software/roam-notebook-search/test/search.test.ts#L233): the search said “no match” instead of “unavailable”. All 17 scenarios passed. |
+| In `answer`, return no hits if the first source has no pages. Leave the reports alone. | [Unreadable trial with useful main](../../software/roam-notebook-search/test/search.feature#L116): main correctly reported a match, but the agent received zero excerpts instead of one. All 18 Node tests passed. |
+
+The private test-retention record contains the edits, compiler output and both suites' results. These are counterexamples to removing either check without replacement, not an assessment of the rest of the suite.
+
+The second case suggests a discovery question: **when one source fails, what must the reader still be able to do?** Here the reader must be able to cite the other source. Checking only its status would have missed the failure.
