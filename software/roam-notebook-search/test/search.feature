@@ -111,3 +111,10 @@ Feature: Consult the notebook before asking the steward
     When it asks "orchard ticket reservations"
     Then both revisions report matches despite truncation
     And the opening notice appears once among five excerpts with its trial and main locations
+
+  @ac-2 @ac-3 @ac-4 @ac-5
+  Scenario: The trial commit is known but its notebook cannot be searched
+    Given a trial branch commits an entry symlink to a file outside the notebook
+    When it asks "Which Daytona did Roam choose?"
+    Then the trial source is unavailable and no private text is returned
+    And only main supplies the platform choice

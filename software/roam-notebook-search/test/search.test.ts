@@ -225,3 +225,18 @@ test('a shown quote keeps every matching revision even when one copy ranks below
     }
   }
 });
+
+test('losing the index changes a shared miss to unavailable, not another miss', async t => {
+  const r = repository();
+  t.after(r.close);
+  const question = 'observatory telescope';
+  const before = await search(r.root, question);
+  assert.deepEqual(before.reports, [{ sources: ['current', 'main'], commit: r.main, status: 'no match' }]);
+  assert.ok(before.complete);
+  rmSync(join(r.root, 'notebook/index.md'));
+  const commit = r.commit();
+  const after = await search(r.root, question);
+  assert.deepEqual(after.reports, [{ sources: ['current', 'main'], commit, status: 'unavailable' }]);
+  assert.equal(after.complete, false);
+  assert.deepEqual(after.hits, []);
+});

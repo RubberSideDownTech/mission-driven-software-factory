@@ -229,3 +229,11 @@ Then('the opening notice appears once among five excerpts with its trial and mai
     assert.equal(lines.slice(cite.start - 1, cite.end).join('\n'), openings[0].excerpt);
   }
 });
+
+Then('only main supplies the platform choice', () => {
+  assert.deepEqual(result.reports[1], { sources: ['main'], commit: repo.main, status: 'matches' });
+  assert.equal(result.hits.length, 1);
+  assert.equal(result.hits[0].path, history);
+  assert.match(result.hits[0].excerpt, /Daytona v2/);
+  assert.deepEqual(result.hits[0].citations.map(c => [c.sources, c.commit]), [[['main'], repo.main]]);
+});
