@@ -244,3 +244,37 @@ test('losing the index changes a shared miss to unavailable, not another miss', 
   assert.equal(after.complete, false);
   assert.deepEqual(after.hits, []);
 });
+
+test('the index may be empty and stays after the other pages in a tie', async t => {
+  const r = repository();
+  t.after(r.close);
+  const index = 'notebook/index.md';
+  const brief = 'notebook/experiments/dispatch.md';
+  r.put(index, '');
+  r.commit();
+  const miss = await search(r.root, 'saffron');
+  assert.equal(miss.complete, true);
+  assert.equal(miss.reports[0].status, 'no match');
+  for (const path of [index, intake, brief]) r.put(path, 'saffron');
+  r.commit();
+  const match = await search(r.root, 'saffron');
+  assert.deepEqual(match.hits.map(h => h.path), [intake, brief, index]);
+});
+
+test('partial and truncated: main alone supplies five excerpts', async t => {
+  const r = repository();
+  t.after(r.close);
+  r.put(intake, Array.from({ length: 6 }, (_, i) => `- Saffron group ${i}`).join('\n'));
+  const main = r.commit();
+  r.branch();
+  rmSync(join(r.root, 'notebook/index.md'));
+  const current = r.commit();
+  const result = await search(r.root, 'saffron');
+  assert.deepEqual(result.reports, [
+    { sources: ['current'], commit: current, status: 'unavailable' },
+    { sources: ['main'], commit: main, status: 'matches' },
+  ]);
+  assert.ok(!result.complete && result.truncated);
+  assert.equal(result.hits.length, 5);
+  for (const hit of result.hits) assert.deepEqual(hit.citations.map(c => c.commit), [main]);
+});
