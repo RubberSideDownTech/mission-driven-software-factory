@@ -119,6 +119,29 @@ Given("a relocated evidence-split-01 package with a {string} launcher result", f
   relocateEvidenceSplit(this, caseName);
 });
 
+Given("checkpoint one failed tests and checkpoint two timed out with a diagnostic file showing 19 of 19 passes", function () {
+  relocateEvidenceSplit(this, "reported");
+  const index = json(join(this.ac6Trial, "problem-run.json"));
+  const [first, second] = index.results;
+  assert.equal(json(join(this.ac6Trial, first.verdict)).pytest_exit_code, 1);
+  this.diagnosticPath = second.verdict;
+  const verdict = json(join(this.ac6Trial, this.diagnosticPath));
+  assert.equal(verdict.pytest_exit_code, 0);
+  assert.deepEqual(verdict.pass_counts, verdict.total_counts);
+  assert.equal(Object.values(verdict.total_counts).reduce((sum, n) => sum + n, 0), 19);
+});
+
+Given("the index selects that file as a valid verdict", function () {
+  assert.equal(json(join(this.ac6Trial, "problem-run.json")).results[1].evaluation, "valid");
+});
+
+Given("the index links to that file but records an interrupted evaluation", function () {
+  const path = join(this.ac6Trial, "problem-run.json");
+  const index = json(path);
+  index.results[1].evaluation = "interrupted";
+  put(path, index);
+});
+
 function launcherResultPath(world) {
   return join(world.ac6Trial, "attempts", world.ac6Case.expectedAttemptId, "result.json");
 }
@@ -238,16 +261,33 @@ function assertReportedTimeout(checkpoint, launcherCase) {
   });
 }
 
-Then("the report shows the matching timeout and its passing diagnostic grade without awarding normal solve credit", function () {
+Then("checkpoint two keeps the timeout and a diagnostic grade of 19 out of 19", function () {
   const checkpoint = stoppedCheckpoint(this);
   assertReportedTimeout(checkpoint, this.ac6Case);
+  assert.equal(checkpoint.verdict.selected, true);
+  assert.equal(checkpoint.verdict.path, this.diagnosticPath);
   assert.equal(checkpoint.verdict.evaluation, "valid");
   assert.equal(checkpoint.verdict.data.pytest_exit_code, 0);
   assert.equal(checkpoint.correctness.kind, "diagnostic");
   assert.deepEqual(checkpoint.correctness.counts.strict, { passed: 19, total: 19, passRate: 1 });
+  assert.equal(this.ac6Report.correctness.observedDiagnosticCheckpoints, 1);
+});
+
+Then("checkpoint two keeps the timeout and the file link but has no diagnostic grade", function () {
+  const checkpoint = stoppedCheckpoint(this);
+  assertReportedTimeout(checkpoint, this.ac6Case);
+  assert.deepEqual(checkpoint.verdict, {
+    indexVersion: 1, evaluation: "interrupted", selected: false, path: this.diagnosticPath,
+  });
+  assert.equal(checkpoint.correctness.kind, "unavailable");
+  assert.equal(Object.hasOwn(checkpoint.correctness, "counts"), false);
+  assert.equal(this.ac6Report.correctness.observedDiagnosticCheckpoints, 0);
+});
+
+Then("the stopped run has one normal grade and zero strict solves out of three planned checkpoints", function () {
   const summary = this.ac6Report.correctness;
   assert.equal(summary.observedNormalCheckpoints, 1);
-  assert.equal(summary.observedDiagnosticCheckpoints, 1);
+  assert.equal(summary.observedUnknownPurposeCheckpoints, 0);
   for (const metric of ["strict", "isolated", "core"]) {
     assert.deepEqual(summary[metric], { solved: 0, total: 3, percent: 0 });
   }

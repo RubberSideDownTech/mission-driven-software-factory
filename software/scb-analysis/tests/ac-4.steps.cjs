@@ -53,7 +53,10 @@ Given("the relocated eve_jump_planner archive and an extra unselected verdict co
   relocate(this, staged);
 });
 
-Given("a relocated pinned verdict with two collected tests and three executed outcomes", function () {
+Given("a pinned normal grade where both collected tests passed and the extra test {word}", function (extra) {
+  assert.ok(["failed", "passed"].includes(extra));
+  const passed = extra === "passed" ? 3 : 2;
+  const ids = ["a", "b", "example[two words]"];
   const staged = stage(this);
   const { run } = json(fixture);
   const row = run.results[0];
@@ -65,16 +68,17 @@ Given("a relocated pinned verdict with two collected tests and three executed ou
   run.reason = null;
   put(join(staged, "problem-run.json"), run);
   put(join(staged, row.verdict), syntheticVerdict(row.checkpoint, [
-    ["Core", ["a", "b"], ["example[two words]"]],
+    ["Core", ids.slice(0, passed), ids.slice(passed)],
   ], {
     pytest_collected: 2, test_collection_hash: "21c861ee3c28c30696410069a40f51ef53f37f036b701bcf587195119ea07c64",
-    pass_counts: { Core: 2, Regression: 0, Functionality: 0, Error: 0 },
+    pass_counts: { Core: passed, Regression: 0, Functionality: 0, Error: 0 },
     total_counts: { Core: 3, Regression: 0, Functionality: 0, Error: 0 },
   }));
   const report = {
-    exitcode: 1, summary: { passed: 2, failed: 1, total: 3, collected: 3 },
-    tests: ["b", "a", "example[two words]"].map((id, i) => {
-      const outcome = i === 2 ? "failed" : "passed";
+    exitcode: extra === "failed" ? 1 : 0,
+    summary: { passed, failed: 3 - passed, total: 3, collected: 3 },
+    tests: [ids[1], ids[0], ids[2]].map((id, i) => {
+      const outcome = i === 2 ? extra : "passed";
       return {
         nodeid: "test_checkpoint_1.py::" + id, keywords: [], outcome,
         setup: { outcome: "passed" }, call: { outcome }, teardown: { outcome: "passed" },
@@ -116,10 +120,10 @@ Then("the analyst sees two collected tests, three outcomes and one execution out
   });
 });
 
-Then("the extra failing test counts in the native score", function () {
+Then("the strict result is {int} of 3 tests passed and {int} of 1 checkpoint solved", function (passes, solves) {
   const report = this.correctnessReport;
-  assert.deepEqual(report.checkpoints[0].correctness.counts.strict, counts(2, 3));
-  assert.deepEqual(report.correctness.strict, solveRate(0, 1));
+  assert.deepEqual(report.checkpoints[0].correctness.counts.strict, counts(passes, 3));
+  assert.deepEqual(report.correctness.strict, solveRate(solves, 1));
   assert.equal(report.correctness.observedNormalCheckpoints, 1);
 });
 
@@ -290,12 +294,15 @@ Then(/^the report shows strict test counts of 1\/11, 6\/19 and 10\/31 in checkpo
   const report = this.correctnessReport;
   assert.deepEqual(report.checkpoints.map(({ checkpoint }) => checkpoint), ["checkpoint_1", "checkpoint_2", "checkpoint_3"]);
   assert.deepEqual(report.checkpoints.map(({ verdict }) => verdict.data.pytest_exit_code), [1, 1, 1]);
-  assert.ok(report.checkpoints.every(({ inventory }) => inventory.state === "not_checked"));
   assert.deepEqual(grades(report), [
     { kind: "normal", counts: { strict: counts(1, 11), isolated: counts(1, 11), core: counts(1, 2) } },
     { kind: "normal", counts: { strict: counts(6, 19), isolated: counts(5, 8), core: counts(1, 1) } },
     { kind: "normal", counts: { strict: counts(10, 31), isolated: counts(4, 12), core: counts(1, 1) } },
   ]);
+});
+
+Then("all three inventories are marked as not checked", function () {
+  assert.ok(this.correctnessReport.checkpoints.every(({ inventory }) => inventory.state === "not_checked"));
 });
 
 Then(/^it shows 0\/3 strict, 0\/3 isolated and 2\/3 core checkpoint solves with full coverage and the problem not solved$/, function () {
@@ -336,11 +343,12 @@ Then("all three checkpoints earn strict, isolated and core solve credit and the 
   });
 });
 
-Then("the report distinguishes normal and diagnostic counts, unavailable counts and an observed zero", function () {
+Then("the normal grade has 2 of 3 strict passes, the diagnostic has 2 of 2 and the empty grade has 0 of 0", function () {
   const report = this.correctnessReport;
   assert.deepEqual(report.checkpoints.map(({ checkpoint }) => checkpoint),
     Array.from({ length: 7 }, (_, index) => `checkpoint_${index + 1}`));
-  const [normal, diagnostic, interrupted, missing, inconsistent, zero, unattempted] = grades(report);
+  const [normal, diagnostic] = grades(report);
+  const zero = report.checkpoints[5].correctness;
   assert.deepEqual(normal, {
     kind: "normal", counts: { strict: counts(2, 3), isolated: counts(2, 2), core: counts(1, 1) },
   });
@@ -350,19 +358,24 @@ Then("the report distinguishes normal and diagnostic counts, unavailable counts 
   assert.deepEqual(zero, {
     kind: "normal", counts: { strict: counts(0, 0), isolated: counts(0, 0), core: counts(0, 0) },
   });
-  for (const [grade, reason] of [
-    [interrupted, /no verdict was selected/i],
-    [missing, /missing or unreadable/i],
-    [inconsistent, /passes exceed/i],
-    [unattempted, /no verdict was selected/i],
+});
+
+Then("interrupted, missing, inconsistent and unattempted grades have no counts", function () {
+  const results = grades(this.correctnessReport);
+  for (const [checkpoint, reason] of [
+    [3, /no verdict was selected/i],
+    [4, /missing or unreadable/i],
+    [5, /passes exceed/i],
+    [7, /no verdict was selected/i],
   ]) {
+    const grade = results[checkpoint - 1];
     assert.equal(grade.kind, "unavailable");
     assert.equal(Object.hasOwn(grade, "counts"), false);
     assert.match(grade.reason, reason);
   }
 });
 
-Then("it shows solve rates over the full plan with normal and diagnostic coverage counted separately", function () {
+Then("two normal grades and one diagnostic give 0 strict, 1 isolated and 1 core solve across all 7 checkpoints", function () {
   assert.deepEqual(this.correctnessReport.correctness, {
     expectedCheckpoints: 7,
     observedNormalCheckpoints: 2,

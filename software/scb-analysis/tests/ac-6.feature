@@ -7,10 +7,21 @@ Feature: Account for interrupted trials
     When the analyst opens the AC-6 report through scb analyze
     Then the archived run is complete with failing grades and no observed controller duration
 
-  Scenario: A matching line timeout stays a timeout even when its diagnostic grade passes
-    Given a relocated evidence-split-01 package with a "reported" launcher result
+  Scenario: A selected diagnostic pass does not turn a timeout into a solve (AC-4, AC-6)
+    Given checkpoint one failed tests and checkpoint two timed out with a diagnostic file showing 19 of 19 passes
+    And the index selects that file as a valid verdict
     When the analyst opens the AC-6 report through scb analyze
-    Then the report shows the matching timeout and its passing diagnostic grade without awarding normal solve credit
+    Then checkpoint two keeps the timeout and a diagnostic grade of 19 out of 19
+    And the stopped run has one normal grade and zero strict solves out of three planned checkpoints
+    And the third checkpoint has not started and has no grade
+    And missing measurements remain distinct from recorded zeros
+
+  Scenario: The same passing file is not a verdict if evaluation was interrupted (AC-2, AC-4, AC-6)
+    Given checkpoint one failed tests and checkpoint two timed out with a diagnostic file showing 19 of 19 passes
+    And the index links to that file but records an interrupted evaluation
+    When the analyst opens the AC-6 report through scb analyze
+    Then checkpoint two keeps the timeout and the file link but has no diagnostic grade
+    And the stopped run has one normal grade and zero strict solves out of three planned checkpoints
     And the third checkpoint has not started and has no grade
     And missing measurements remain distinct from recorded zeros
 

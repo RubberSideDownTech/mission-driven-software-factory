@@ -4,16 +4,47 @@ Feature: Count time and usage once
 
   Background:
     Given a relocated "diagnostic grade" v1 trial with indexed attempt and measurement evidence
-    And the first checkpoint has two API implementations and two grader attempts plus stage, dump and inspection copies
-    And the diagnostic checkpoint has a non-Fabro subscription attempt with no observed effort
+    And checkpoint one has these API attempts plus unindexed copies for staging, dumps and inspection:
+      | role           | first ms | retry ms | first USD | retry USD | first input tokens | retry input tokens |
+      | implementation | 100      | 200      | 0.25      | 0.50      | 10                 | 20                 |
+      | grading        | 30       | 40       | 0.50      | 0.00      | 11                 | 21                 |
+    And checkpoint two has a 50 ms subscription attempt with no observed effort and 10 ms of diagnostic grading
 
   Scenario: Trace retries separately from copies, without turning subscription usage into API cost
+    Given checkpoint two records 30 input tokens in the common record but 999 in the vendor evidence
     When the analyst runs "scb analyze --run ./trial --output ./analysis"
     Then the first checkpoint accounts for both implementations once at 300 ms and 0.75 API dollars
     And the two graders there used 70 ms, 32 input tokens and 0.50 API dollars before another 10 ms of diagnostic grading
-    And the analyst sees the alternate line's common evidence and native link without using vendor totals
+    And checkpoint two retains the native link but reports 30 input tokens and no comparable API cost
     And the three implementations took 350 ms with 60 input tokens but unknown reasoning, cost and controller time
     And reconstruction leaves the retained package unchanged and starts no external tools
+
+  Scenario Outline: Stage overhead does not change attempt times or which attempt took longer
+    Given the implementation and grading stages took 900 ms and 200 ms respectively
+    And checkpoint one's builder times are set to <first> ms initially and <retry> ms on retry
+    And the retry requested medium effort but recorded high effort
+    When the analyst runs "scb analyze --run ./trial --output ./analysis"
+    Then the initial attempt shows <first> ms and the retry shows <retry> ms
+    And the retry shows medium requested effort and high observed effort
+    And the first checkpoint accounts for both implementations once at 300 ms and 0.75 API dollars
+    And the two graders there used 70 ms, 32 input tokens and 0.50 API dollars before another 10 ms of diagnostic grading
+    And reconstruction leaves the retained package unchanged and starts no external tools
+
+    Examples:
+      | first | retry |
+      | 100   | 200   |
+      | 200   | 100   |
+
+  Scenario Outline: Missing diagnostic time makes total grading time unknown, unlike a measured zero
+    Given the diagnostic grading duration is now <duration>
+    When the analyst runs "scb analyze --run ./trial --output ./analysis"
+    Then grading took 70 ms at checkpoint one, <diagnostic> at checkpoint two and <total> overall
+    And reconstruction leaves the retained package unchanged and starts no external tools
+
+    Examples:
+      | duration | diagnostic | total   |
+      | missing  | unknown    | unknown |
+      | 0 ms     | 0 ms       | 70 ms   |
 
   Scenario Outline: Suppress ambiguous totals without losing the independent role or the evidence
     Given the trial has "<defect>"
