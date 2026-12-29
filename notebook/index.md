@@ -45,6 +45,8 @@ The dated notes preserve questions and sources from before publication. The Dece
 | Which handoff should we automate? | [Trace a correction](entries/2026-12-19-reconstructing-agent-work.md) · [Challenge the timeline](entries/2026-12-17-evidence-assisted-eventstorming.md) · [When does an event warrant work?](entries/2026-12-17-event-driven-software-factory.md) |
 | Did a retry start new work? | [What survived a restart and what a request ID missed](entries/2026-12-27-roam-retries.md) |
 | Can an agent assemble a reliable handoff? | [The word counter that wasn’t a gate](entries/2026-12-27-composing-a-handoff.md) |
+| What could we reuse instead of building a dashboard or interview tool? | [Kurowire’s grid](entries/2026-12-29-kurowire.md) · [Ultimate’s question cards and delivery queue](entries/2026-12-29-ultimate.md) |
+| When should a conversation become a line? | [Working hypothesis](entries/2026-12-29-hybrid-factory.md) · [Proposed routing comparison](experiments/hybrid-handoff.md) |
 | What would tell us a change helped? | [Decisions, actions and feedback](entries/2026-12-18-decisions-actions-and-feedback.md) · [Knowledge worth reusing](entries/2026-12-19-assembly-line-knowledge.md) |
 
 **Next three documentation changes:** [Do reviews make instructions clearer or just longer?](entries/2026-12-20-review-and-hedging.md) Compare first drafts with the changes reviewers request.
