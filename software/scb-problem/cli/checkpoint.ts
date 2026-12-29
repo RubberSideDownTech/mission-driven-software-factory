@@ -1,3 +1,5 @@
+import * as Context from "effect/Context";
+import * as Effect from "effect/Effect";
 import { join } from "node:path";
 
 class NormalSource {
@@ -29,12 +31,24 @@ function retained(purpose: Purpose, grader: string): Grade {
   return { kind: "normal", source: new NormalSource(grader) };
 }
 
-export function assess(failure: string | null, grader: string, evaluate: Evaluate): Grade | Unavailable {
+const Evaluator = Context.Service<Evaluate>("scb/Evaluator");
+
+function assessment(failure: string | null, grader: string): Effect.Effect<Grade, Unavailable, Evaluate> {
   const purpose = purposeFor(failure);
-  try {
-    evaluate(purpose.kind);
-  } catch (error) {
-    return { kind: "unavailable", error };
-  }
-  return retained(purpose, grader);
+  return Effect.gen(function* () {
+    const evaluate = yield* Evaluator;
+    yield* Effect.try({
+      try: () => evaluate(purpose.kind),
+      catch: (error): Unavailable => ({ kind: "unavailable", error }),
+    });
+    return retained(purpose, grader);
+  });
+}
+
+export function assess(failure: string | null, grader: string, evaluate: Evaluate): Grade | Unavailable {
+  const handled: Effect.Effect<Grade | Unavailable> = assessment(failure, grader).pipe(
+    Effect.provideService(Evaluator, evaluate),
+    Effect.match({ onFailure: unavailable => unavailable, onSuccess: grade => grade }),
+  );
+  return Effect.runSync(handled);
 }
