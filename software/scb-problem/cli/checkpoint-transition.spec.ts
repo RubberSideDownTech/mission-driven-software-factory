@@ -13,7 +13,7 @@ import { runOffline } from "./run.ts";
 import { copySource } from "./source-tree.ts";
 
 type Outcome = "completed" | "timed_out" | "failed" | "no snapshot" | "no response";
-type Grading = "0/2" | "2/2" | "interrupted" | "archive failed";
+type Grading = "0/2" | "2/2" | "interrupted" | "archive failed" | "changed submitted" | "changed retained";
 
 async function trial(outcome: Outcome, grading: Grading, mode: RunMode = "isolated") {
   const root = mkdtempSync(join(tmpdir(), "scb-transition-"));
@@ -61,7 +61,12 @@ async function trial(outcome: Outcome, grading: Grading, mode: RunMode = "isolat
       };
     }),
     spyOn(isolated, "stageAttempt").mockReturnValue(() => {}),
-    spyOn(isolated, "gradeIsolated").mockImplementation((_, request) => retain(request.source, request.output)),
+    spyOn(isolated, "invokeGrader").mockImplementation((_, request) => {
+      retain(request.source, request.output);
+      if (grading === "changed submitted") writeFileSync(join(request.source, "marker"), "changed");
+      if (grading === "changed retained") writeFileSync(join(request.output, "source", "marker"), "changed");
+      return { scorer: {}, quality: join(request.output, "quality.json") };
+    }),
     spyOn(isolated, "archiveSubmission").mockImplementation(() => {
       events.push("archive");
       if (grading === "archive failed") throw new Error("archive lost");
@@ -87,7 +92,13 @@ async function trial(outcome: Outcome, grading: Grading, mode: RunMode = "isolat
     const [first, second] = index.results;
     const grade = first.verdict && existsSync(join(output, first.verdict))
       ? JSON.parse(readFileSync(join(output, first.verdict), "utf8")) : null;
-    return { reply, index, first, second, events, grade };
+    const grades = mode === "isolated"
+      ? index.results.flatMap((row: { checkpoint: string }) => {
+          const file = join(output, row.checkpoint, "measurement.json");
+          return existsSync(file) ? JSON.parse(readFileSync(file, "utf8")).graderAttempts : [];
+        })
+      : [];
+    return { reply, index, first, second, events, grade, grades };
   } finally {
     for (const port of ports) port.mockRestore();
     for (const [key, value] of saved) {
@@ -100,7 +111,7 @@ async function trial(outcome: Outcome, grading: Grading, mode: RunMode = "isolat
 
 for (const mode of ["isolated", "fixture", "pinned"] as const) {
   test(`AC-5: ${mode} continues from normally graded bytes even after 0/2`, async () => {
-    const { reply, index, first, events, grade } = await trial("completed", "0/2", mode);
+    const { reply, index, first, second, events, grade, grades } = await trial("completed", "0/2", mode);
     const archive = mode === "isolated" ? ["archive"] : [];
     expect(events).toEqual(["launch checkpoint_1", "grade", ...archive,
       "launch checkpoint_2", 'files ["marker"]', "from " + Buffer.from("checkpoint_1").toString("hex"),
@@ -109,6 +120,12 @@ for (const mode of ["isolated", "fixture", "pinned"] as const) {
     expect(index.status).toBe("complete");
     expect(first).toMatchObject({ purpose: "normal", evaluation: "valid", gradedSource: "checkpoint_1/grader/source/" });
     expect(grade).toEqual({ passed: 0, total: 2 });
+    if (mode === "isolated") {
+      expect(grades).toHaveLength(2);
+      for (const [i, row] of [first, second].entries()) {
+        expect(grades[i]).toMatchObject({ status: "completed", submittedSource: { attemptId: row.attemptIds[0] } });
+      }
+    }
   });
 
   test(`AC-7: ${mode} stops without a verdict`, async () => {
@@ -124,7 +141,9 @@ for (const mode of ["isolated", "fixture", "pinned"] as const) {
 
 for (const outcome of ["timed_out", "failed"] as const) {
   test(`AC-6: ${outcome} with a 2/2 diagnostic grade stops`, async () => {
-    const { reply, first, second, events, grade, index } = await trial(outcome, "2/2");
+    const { reply, first, second, events, grade, index, grades } = await trial(outcome, "2/2");
+    expect(grades).toHaveLength(1);
+    expect(grades[0]).toMatchObject({ status: "completed", submittedSource: { attemptId: first.attemptIds[0] } });
     expect(events).toEqual(["launch checkpoint_1", "grade", "archive"]);
     expect(reply.code).toBe(1);
     expect(index.status).toBe("stopped");
@@ -163,3 +182,18 @@ test("AC-13: a valid grade alone cannot release a checkpoint after archive failu
   expect(index.reason).toContain("archive lost");
   expect(first).toMatchObject({ purpose: "normal", evaluation: "valid", submission: null, digest: null });
 });
+
+for (const grading of ["changed submitted", "changed retained"] as const) {
+  test(`AC-8: even a 2/2 report cannot release a ${grading} source`, async () => {
+    const { reply, index, first, second, events, grades } = await trial("completed", grading);
+    expect(events).toEqual(["launch checkpoint_1", "grade"]);
+    expect(reply.code).toBe(1);
+    expect(index.status).toBe("stopped");
+    expect(index.reason).toContain(grading === "changed submitted"
+      ? "submitted snapshot changed" : "retained graded source does not match");
+    expect(first).toMatchObject({ evaluation: "failed", verdict: null, gradedSource: null });
+    expect(second.implementation).toBe("not_started");
+    expect(grades).toHaveLength(1);
+    expect(grades[0]).toMatchObject({ status: "failed", submittedSource: { attemptId: first.attemptIds[0] } });
+  });
+}

@@ -245,7 +245,7 @@ export async function runOffline(request: RunRequest, mode: RunMode): Promise<Re
         const graderRelative = `${checkpoint}/grader`;
         const grader = join(output, graderRelative);
         const snapshot = result.snapshot;
-        const outcome = assess(lineFailure, grader, (purpose) => {
+        const outcome = assess(lineFailure, grading.kind, grader, (purpose) => {
           if (grading.kind === "fixture") {
             mkdirSync(grader, { recursive: true, mode: 0o700 });
             row.evidence = `${checkpoint}/`;
@@ -256,6 +256,7 @@ export async function runOffline(request: RunRequest, mode: RunMode): Promise<Re
             row.purpose = purpose;
             row.evaluation = "failed";
             evaluateFixture(grading.executable, grader, target, source);
+            return { kind: grading.kind, directory: grader };
           } else {
             const submittedDigest = sourceDigest(snapshot);
             rejectDeclaredAssets(snapshot, assetPaths);
@@ -276,9 +277,11 @@ export async function runOffline(request: RunRequest, mode: RunMode): Promise<Re
             if (grading.kind === "isolated") {
               update();
               if (!measurement || !window) throw new Error("No staged checkpoint record or grading window.");
-              gradeIsolated(grading.executable, evaluation, output, submittedDigest, fabroLab ? disposed : undefined,
+              const receipt = gradeIsolated(grading.executable, evaluation, output, submittedDigest, fabroLab ? disposed : undefined,
                 { ...measurement, attemptId, window });
               finish("grading");
+              row.submissionManifest = `${graderRelative}/submission.json`;
+              return receipt;
             } else {
               const grade = evaluate(evaluation);
               if (grade.code !== 0) throw new Error(grade.text);
@@ -287,6 +290,7 @@ export async function runOffline(request: RunRequest, mode: RunMode): Promise<Re
               }
             }
             row.submissionManifest = `${graderRelative}/submission.json`;
+            return { kind: grading.kind, directory: grader };
           }
         });
         if (outcome.kind === "unavailable") throw outcome.error;

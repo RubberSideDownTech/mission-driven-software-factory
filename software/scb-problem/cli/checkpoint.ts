@@ -1,6 +1,6 @@
-import * as Context from "effect/Context";
-import * as Effect from "effect/Effect";
 import { join } from "node:path";
+import type { IsolatedReceipt } from "./isolated-grade.ts";
+import type { RunMode } from "./launcher-limits.ts";
 
 class NormalSource {
   readonly #path: string;
@@ -20,7 +20,8 @@ type Purpose = { kind: "normal" } | Diagnostic;
 type Grade = { kind: "normal"; source: GradedSource } | Diagnostic;
 
 type Unavailable = { kind: "unavailable"; error: unknown };
-type Evaluate = (purpose: Purpose["kind"]) => undefined;
+type Receipt = IsolatedReceipt | { kind: "fixture" | "pinned"; directory: string };
+type Evaluate = (purpose: Purpose["kind"]) => Receipt;
 
 function purposeFor(failure: string | null): Purpose {
   return failure === null ? { kind: "normal" } : { kind: "diagnostic", reason: failure };
@@ -31,24 +32,15 @@ function retained(purpose: Purpose, grader: string): Grade {
   return { kind: "normal", source: new NormalSource(grader) };
 }
 
-const Evaluator = Context.Service<Evaluate>("scb/Evaluator");
-
-function assessment(failure: string | null, grader: string): Effect.Effect<Grade, Unavailable, Evaluate> {
+export function assess(failure: string | null, mode: RunMode, grader: string, evaluate: Evaluate): Grade | Unavailable {
   const purpose = purposeFor(failure);
-  return Effect.gen(function* () {
-    const evaluate = yield* Evaluator;
-    yield* Effect.try({
-      try: () => evaluate(purpose.kind),
-      catch: (error): Unavailable => ({ kind: "unavailable", error }),
-    });
-    return retained(purpose, grader);
-  });
-}
-
-export function assess(failure: string | null, grader: string, evaluate: Evaluate): Grade | Unavailable {
-  const handled: Effect.Effect<Grade | Unavailable> = assessment(failure, grader).pipe(
-    Effect.provideService(Evaluator, evaluate),
-    Effect.match({ onFailure: unavailable => unavailable, onSuccess: grade => grade }),
-  );
-  return Effect.runSync(handled);
+  try {
+    const receipt = evaluate(purpose.kind);
+    if (receipt.kind !== mode || receipt.directory !== grader) {
+      throw new Error("Grade does not belong to this handoff.");
+    }
+    return retained(purpose, receipt.directory);
+  } catch (error) {
+    return { kind: "unavailable", error };
+  }
 }

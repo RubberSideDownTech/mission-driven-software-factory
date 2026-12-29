@@ -147,11 +147,26 @@ export function invokeGrader(
   return { scorer: tools.scorer, quality: file("quality.json") };
 }
 
+class IsolatedGrade {
+  readonly kind = "isolated";
+  readonly #directory: string;
+
+  constructor(directory: string) {
+    this.#directory = directory;
+  }
+
+  get directory() {
+    return this.#directory;
+  }
+}
+
+export type IsolatedReceipt = IsolatedGrade;
+
 export function gradeIsolated(
   executable: ReturnType<typeof trustedExecutable>, request: Evaluation, runRoot: string,
   submittedDigest: string, disposed?: Set<string>,
   measurement?: { originalStatement: string; attemptId: string; window: Dispatch },
-) {
+): IsolatedReceipt {
   const file = join(request.output, "../measurement.json");
   const checkpoint = "checkpoint_" + request.checkpoint;
   const submittedSource = measurement ? {
@@ -179,6 +194,7 @@ export function gradeIsolated(
       throw new Error("The retained graded source does not match the submitted snapshot.");
     }
     record("completed", { ...scorer, scope: "graded source tree", report: relative(runRoot, quality) });
+    return new IsolatedGrade(request.output);
   } catch (error) {
     record("failed", null);
     throw error;
