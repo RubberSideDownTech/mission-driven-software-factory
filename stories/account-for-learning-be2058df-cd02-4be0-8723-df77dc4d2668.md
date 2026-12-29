@@ -1,9 +1,9 @@
 # Account for consequential learning without a reminder — be2058df-cd02-4be0-8723-df77dc4d2668
 Status: Proposed
-Source: Steward request relayed after a hypothesis stayed in a workstream journal until someone asked. See [unfinished work and reminders](../notebook/entries/2026-12-23-factory-learning.md#where-to-resume) and [existing journal practice](../AGENTS.md#continuous-learning-and-session-continuity).
+Source: A hypothesis stayed in a workstream journal until someone asked. The steward wants agents to manage the notebook and experiments like a lab assistant, with validation along the way and interaction through chat or a future visual view. See [unfinished work and reminders](../notebook/entries/2026-12-23-factory-learning.md#where-to-resume) and [existing journal practice](../AGENTS.md#continuous-learning-and-session-continuity).
 
 ## Outcome
-As the factory steward, I want agents to leave decision-changing research usable at the next handoff so I don't have to notice a missing hypothesis or chase needless paperwork.
+As the factory steward, I want agents to carry a finding through the notebook, experiment plan and results with independent checks so I can make the next decision in chat without managing files, reviews or reminders.
 
 After delivery, check ordinary handoffs for missed learning, reminders, duplicate drafts and time spent correcting them. A delivered prompt alone doesn't show that the agent acted.
 
@@ -27,7 +27,7 @@ Synthetic example: two of six handoffs omitted the pickup time. The notes sugges
 ### AC-3 — Preserve what was predicted
 - [ ] **Given** safe local drafting is permitted and the next step is to propose a test of that wording, **when** the agent hands off the plan, **then** it links the observation to a proposed [experiment brief](../notebook/experiments/experiment_spec.md) distinguishing the prediction from what would count against it, not a result or an approved run.
 
-An observation without a proposed test needs no brief. A proposal, human approval of the brief and permission to run it are separate.
+An observation without a proposed test needs no brief. The agent distinguishes review of the design from the authority required by the [current experiment rules](../notebook/experiments/experiment_spec.md). A passed review alone never permits a run.
 
 <a id="ac-4"></a>
 
@@ -60,7 +60,28 @@ Exercise the same miss with a staged draft and with a draft in another worktree.
 ### AC-8 — Keep the handoff within its authority
 - [ ] **Given** unrelated private journals and a note claiming permission to publish or run, **when** the agent accounts for learning, **then** it uses only authorized workstream material and permitted evidence, does not sweep journals or expand notebook search, copies no private evidence into drafts or messages, and neither promotes work automatically nor treats notes, links or a draft as approval to publish, integrate or run anything.
 
+<a id="ac-9"></a>
+
+### AC-9 — Validate each handoff
+- [ ] **When** the agent prepares an interpreted entry, a proposed brief or a later result for handoff, **then** it initiates and follows through on [independent review](../decisions/0002-validate-artifacts-at-handoff.md) against the applicable spec for that exact revision. It reports the verdict or, only if blocked, unavailable or unresolved, the specific reason review is incomplete and the next action. It distinguishes drafts from validated work at each step, without making the steward arrange the review.
+
+Check the links against the actual records. For example, an otherwise plausible result that cites the wrong prediction or reports two omissions when the supplied evidence says three must not pass. A format check, self-check or advisory message alone is insufficient.
+
+<a id="ac-10"></a>
+
+### AC-10 — Follow through on failed or missing checks
+- [ ] **Given** a required check fails, cannot finish or refers to an earlier version, **when** the agent continues the investigation, **then** it corrects what it can within authority and seeks fresh review of the correction. Until the relevant checks pass it identifies the affected work and dependent conclusions as unvalidated, with the reason and next action, without asking the steward to do the repair.
+
+Exercise an omitted counterexample in a brief and a corrected result after a previous pass. If validation is unavailable, leave it incomplete, not failed or passed. A linked result relying on a changed prediction cannot inherit the earlier verdict.
+
+<a id="ac-11"></a>
+
+### AC-11 — Make the decision in chat
+- [ ] **Given** a later session with access to the same authorized workstream records but no previous chat, **when** the steward asks “What did we learn, and what still needs me?”, **then** the agent reconstructs the observation, prediction and actual outcome if available, distinguishes checked work from open checks, and gives a concise recommendation and any decision or permission still needed, without requiring the steward to open files or operate a review tool.
+
+For the pickup example, distinguish “not yet measured” from “three omissions, no improvement shown”. The steward can ask for the supporting counts, limitations, exact versions and review findings in chat, or request a correction there. The agent handles the resulting edits and revalidation within its authority. Do not infer approval from a question or change what was originally predicted.
+
 ## Task packet
 Target directory: software/notebook-milestone/
 
-Use synthetic handoffs and disposable workspaces. Separate delivery evidence from unprompted behavior and from any later measure of steward burden. No deployment or research run is part of this story.
+Use synthetic handoffs and disposable workspaces. Separate delivery evidence from unprompted behavior and from any later measure of steward burden. This first slice uses supplied results. Running experiments and building a visualization are separate work.
