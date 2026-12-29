@@ -23,7 +23,7 @@ The dated notes preserve questions and sources from before publication. The Dece
 | Can we trust a decision reviewer’s pass? | [Decision lab: what we measured and where to resume](entries/2026-12-22-decision-lab-handoff.md) |
 | How do we turn an operator’s distinction into a check? | [Synthetic discovery rehearsal](entries/2026-12-26-synthetic-discovery.md) · [Evaluating a factory promise](entries/2026-12-26-evaluating-factory-promises.md) |
 | What belongs in the domain model rather than a single story? | [Domain refinement: preserving mission work](entries/2026-12-26-domain-refinement.md) |
-| Where should a deployment agent start? | [Current design proposal](../software/factory-deployment/architecture.md) · [First planning trial](experiments/roam-deployment-plan.md) |
+| Where should a deployment agent start? | [Current design proposal](../software/factory-deployment/architecture.md) · [Why deployment comes first](entries/2026-12-27-deployment-discovery.md) |
 | What did the deployment investigation establish? | [Mission enrollment and isolation gaps](entries/2026-12-25-roam-deployment-gaps.md) · [Controller footprint and cost screen](entries/2026-12-25-roam-footprint.md) |
 | Can we switch from Pi CLI to Roam? | [First launch and recovery checks after a rebuild](entries/2026-12-22-pi-roam.md) |
 | What can the factory repo bootstrap for Roam? | [Compatibility, live configuration checks and the first owner sign-in](entries/2026-12-24-roam-bootstrap.md) |

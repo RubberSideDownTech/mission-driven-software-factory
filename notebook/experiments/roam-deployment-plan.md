@@ -1,6 +1,8 @@
 # Can an operator plan from a fresh checkout without cloud access?
 
-25 December 2026 · Proposed first exercise for [Deploy AC-1](../../stories/deploy-private-factory-fd425312-a8f9-4600-8fe8-dd4175eb0272.md#ac-1). No permission to run is implied.
+25 December 2026 · Proposed first exercise for Deploy AC-1 as proposed at `9e9a9ca`. No permission to run is implied.
+
+**27 December 2026 · Follow-up:** [Operator discovery](../entries/2026-12-27-deployment-discovery.md) changed the proposed outcome to a working installation. The plan-only exercise and its reconstruction comparison are deferred; neither is a deployment gate.
 
 A plausible answer could come from the model’s memory rather than the checkout. Before adding provisioning authority, find out whether changing a reviewed infrastructure input changes what the operator learns. The [bootstrap trial](../entries/2026-12-24-roam-bootstrap.md) showed why parsing a file or starting software alone is a weak signal.
 

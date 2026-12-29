@@ -1,6 +1,8 @@
 # What mistake would this evaluation catch?
 
-26 December 2026 · Reading notes and a worked example for [Deploy AC-1](../../stories/deploy-private-factory-fd425312-a8f9-4600-8fe8-dd4175eb0272.md#ac-1). No planner or evaluator was run.
+26 December 2026 · Reading notes and a worked example for Deploy AC-1 as proposed at `9e9a9ca`. No planner or evaluator was run.
+
+**27 December 2026 · Follow-up:** [Operator discovery](../entries/2026-12-27-deployment-discovery.md) changed the proposed outcome to a working installation. The plan-only exercise and its reconstruction comparison are deferred; neither is a deployment gate.
 
 [Our earlier question](2026-12-14-properties-and-counterexamples.md) was whether the same counterexample could clarify a rule with a person and expose a software defect. The [discovery rehearsal](2026-12-26-synthetic-discovery.md) suggests a third use: challenge the evaluation itself. Would it accept a plausible wrong answer?
 
