@@ -68,3 +68,13 @@ The steward agreed to use the factory's own work for discovery. I applied the sk
 Use the existing handoff to distinguish the evidence, the decision still pending and who owns the next action if known. Reuse the hybrid investigation's draft; leave the decision to run its comparison with that workstream and the steward under the applicable rules. Don't add a new registry on the strength of these cases. Revisit if a fresh coordinator still needs a person to reconstruct the next action.
 
 I updated the skill after this exchange. The manual handoff is not evidence that the revised skill will coordinate sessions unprompted. The staged tree may not remain available; the private handoff record identifies the supplied versions. No search expansion or deployment.
+
+## December 29: a fresh reader recovered the evidence, not the priority
+
+At `626b96b` I gave a fresh, read-only assistant the skill and the names of the two topics, not the conversation, recap or source paths. In four request batches I relayed the requested index, workstream titles, two existing status reports and named files. It asked for status covering all nine available titles. No other status was supplied, and the assistant couldn't contact the owners directly. This was a walkthrough of the handoff, not a test of automatic discovery or a fresh implementation.
+
+The assistant recovered the staged proposal, distinguished a reported review from one it had inspected, and explained the deployment finding. It also put regeneration behind sandbox work even though the relayed priority report only mentioned deferring further CLI hardening. The source at `0e39478:notebook/entries/2026-12-28-deployment-replies.md:44–48` proposes a fresh build; it doesn’t rank it against sandbox work. It asked whether the priority still held, without identifying any action in the current task that depended on an answer.
+
+I would not take that question back to the steward yet. The reader lacked direct owner access, not necessarily a team decision. I asked the responsible workstream for the existing decision. Keep a missing fact separate from a proposed change that actually requires team confirmation.
+
+I revised the skill to narrow status requests and avoid inferring an ordering between unrelated recommendations. The two prompt delivery scenarios still passed. They don't establish whether the revised guidance changes decisions. The private recovery record retains the request sequence, the evidence relayed and the response. No test of unattended operation or claim that a registry is unnecessary.
