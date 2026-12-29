@@ -46,7 +46,9 @@ For the next walkthrough, distinguish a new need discovered through use from an 
 
 ## First build: can an agent see the question?
 
-At `7b3d9e0` the only new runtime artifact is a [project skill](../../.agents/skills/research-handoff/SKILL.md). In a disposable Pi Roam 1.11.0 test server, hiding the question in the skill body left it out of the model's initial skill list. Both examples failed. Putting it in the description reached the model input before a mid-investigation reply and a closing reply, at the worktree root and in a subfolder. Strict Bun passed; two [Cucumber scenarios](../../software/notebook-milestone/handoff.feature) passed (12 steps). The model replies were scripted. Project skills must be enabled. This checks delivery, not judgment.
+At `7b3d9e0` the only new runtime artifact was a [project skill](../../.agents/skills/research-handoff/SKILL.md). Later edits changed its body, not its description. In a disposable Pi Roam 1.11.0 test server, hiding the question in the skill body left it out of the model's initial skill list. Both examples failed. Putting it in the description reached the model input before a mid-investigation reply and a closing reply, at the project root and in a subfolder. Strict Bun passed; two [Cucumber scenarios](../../software/notebook-milestone/handoff.feature) passed (12 steps).
+
+The model replies were scripted. Project skills must be enabled. The [test setup](../../software/notebook-milestone/steps.ts#L21-L25) created a `.git` directory. It did not test a linked worktree, where `.git` is a file. These checks establish prompt delivery in that setup, not judgment.
 
 To repeat in isolation, use a disposable copy with Node 26.15.1 and Bun 1.4.5, clean home and temporary directories, and no credentials. Stage trusted dependencies with `npm ci --ignore-scripts` in `software/` and `software/notebook-milestone/` from the locks. In the latter run `bun check --no-script` and `npm run acceptance` with external access blocked. The private first-build record retains results and the negative control.
 
@@ -85,4 +87,10 @@ The deployment owner supplied a newer local story. I checked its outcome and saf
 
 With the revised skill at `0c1a6aa`, a fresh reader received the old finding and a shorter list of workstreams. It requested the deployment owner first. I relayed that report and the newer story excerpt, then had no further evidence for its second request. The reader surfaced the existing blocker without asking for reconfirmation. Its recommendation to defer regeneration could still suggest it was scheduled. Say “proposed, not assigned” instead.
 
-The question, source list and available evidence changed too. We can't credit the wording change alone. The useful check here was whether the recommendation still applied to the current contract. The private recovery record retains the local story version and walkthrough. No new assignment or access request.
+The question, source list and available evidence changed too. We can't credit the wording change alone. The useful check here was whether the recommendation still applied to the current contract. The private recovery record retains the local story version and walkthrough. Neither that deployment story nor the `0e39478` study is included in this research assistant proposal. No new assignment or access request.
+
+## December 29: one proposal for the next handoff
+
+The publication sweep produced [#16](https://github.com/RubberSideDownTech/mission-driven-software-factory/pull/16) while the original investigation produced [#22](https://github.com/RubberSideDownTech/mission-driven-software-factory/pull/22). The same story, skill and tests appeared twice. Keep #22 as the working draft. These are two accounts of one investigation, not independent confirmations.
+
+Independent review of the implementation remains incomplete. All [15 acceptance criteria](../../stories/account-for-learning-be2058df-cd02-4be0-8723-df77dc4d2668.md#acceptance-criteria) are still unchecked. At the next real handoff, can a fresh assistant find the existing record and recover the current decision from its owner without a human relay, a duplicate draft or a request to confirm something already settled?
