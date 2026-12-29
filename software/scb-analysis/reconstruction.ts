@@ -1,5 +1,9 @@
 export type JsonObject = Record<string, unknown>;
 
+export function measurementMismatch(data: JsonObject | null | undefined, checkpoint: string) {
+  return data && data.checkpoint !== checkpoint ? "Measurement checkpoint mismatch." : null;
+}
+
 export function asObject(value: unknown): JsonObject {
   if (value === null || typeof value !== "object" || Array.isArray(value)) {
     throw new Error("Expected a JSON object.");
@@ -54,6 +58,7 @@ type CheckpointState = {
   verdictSelection: VerdictSelection;
   implementation: typeof implementationStates[number] | null;
   purpose: typeof purposes[number] | null;
+  gradedSource: string | null;
   submission: string | null;
   digest: string | null;
   evidence: string | null;
@@ -78,6 +83,7 @@ function decodeCheckpoint(row: JsonObject, checkpoint: string): CheckpointState 
     verdictSelection: selectVerdict(row, checkpoint),
     implementation: optionalChoice(row.implementation, field("implementation"), implementationStates),
     purpose: optionalChoice(row.purpose, field("purpose"), purposes),
+    gradedSource: optionalString(row.gradedSource, field("gradedSource")),
     submission: optionalString(row.submission, field("submission")),
     digest: optionalString(row.digest, field("digest")),
     evidence: optionalString(row.evidence, field("evidence")),

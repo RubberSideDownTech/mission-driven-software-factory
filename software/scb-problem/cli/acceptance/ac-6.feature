@@ -6,6 +6,14 @@ Feature: Diagnose available work after a line stop (laboratory AC-6)
     Given the pinned catalog and controlled executable handoffs for "plain-doer"
     And the isolated fixture line reports a timeout with a usable snapshot
 
+  Scenario: Withhold a diagnostic verdict if a different test ran despite matching totals
+    Given the diagnostic handoff encounters "substituted execution"
+    When the operator runs the isolated whole-problem fixture
+    Then the run and CLI keep the line timeout as the primary stop
+    And the retained diagnostic grade is "failed" with secondary failure "diagnostic grading"
+    And the conflicting execution and verdict are retained without an archived submission
+    And no later checkpoint starts
+
   Scenario Outline: Later failures do not replace the reported line timeout
     Given the diagnostic handoff encounters "<condition>"
     When the operator runs the isolated whole-problem fixture

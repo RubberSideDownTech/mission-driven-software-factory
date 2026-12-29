@@ -7,7 +7,7 @@ import { projectRuntimeEvents } from "./runtime-evidence";
 
 type Status = "completed" | "failed" | "timed_out";
 type Limits = {
-  uploadMs: number; waitMs: number; fabroWaitSeconds: number; commandMs: number;
+  executionSeconds: number; uploadMs: number; waitMs: number; fabroWaitSeconds: number; commandMs: number;
   runtimeEvidenceMs: number; runtimePollMs: number; preparationMs: number;
 };
 type Model = { provider: string | null; model: string | null; effort: string | null };

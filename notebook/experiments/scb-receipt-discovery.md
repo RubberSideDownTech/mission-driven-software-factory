@@ -1,0 +1,15 @@
+# Does designing a handoff surface missing questions?
+
+28 December 2026 · Follow-up to the preceding local study, [Who can supply the next SCB checkpoint?](scb-checkpoint-construction.md). Fix current behavior at `bfdc560`, [evaluation AC-5 through AC-8 and AC-13](../../stories/evaluate-one-scb-problem-with-fabro-a78ab8d1-935f-4157-8f1a-e9b2b096e3e4.md#ac-5). No policy changes or retries. Should we add a construction exercise to discovery, or use it only after discovery?
+
+## Before showing the rules
+
+Give fresh agent readers the same short synthetic happy path, without source or answers. Ask for five contrast questions in at most 160 words. Compare example mapping alone with the same task plus thinking about which outputs permit the next action. Use one reader per prompt in each of two model families. Fix prompts and a conservative scoring key privately before dispatch. Look for actual questions about an all-failing grade, a passing diagnosis, interrupted grading, source identity, extra context and independent stops. Record other useful questions and what was missed. This tests one prompt change, not full workshops, domain expertise or whether the answers are correct.
+
+I predict that the extra instruction will elicit an otherwise missed question about identity or eligibility in at least one pair. If both pairs surface the same distinctions or trade them away, keep the prompts exploratory. A gain without a loss would justify a larger trial, not adoption. Stop the affected comparison on source access, missing output or materially different conditions. Record deviations, not zeros.
+
+## After showing the rules
+
+Use the preceding plain TypeScript arm as control. A callback that does nothing can currently count as successful grading. Try requiring an opaque result from the isolated grader after existing checks, distinct from permission to continue. Keep other modes and the external behavior fixed. Compare the same omissions of grading and swallowed errors, attempts to fabricate a receipt, and at least one wrong but well-typed producer or consumer. Expect the omissions to fail compilation in the new design but some other mistakes to survive compilation. A healthy compiler and adjacent normal, diagnostic and interrupted cases must work first. Require the diagnostic to implicate the missing fact. If a change only moves the unchecked promise elsewhere, identify the remaining trust boundary and test it. Prefer the simpler design if no meaningful mistake is prevented.
+
+Freeze the synthetic checks before comparing. Use the previous restricted Linux setup, Bun 1.4.5, 70 seconds per command. No network, credentials, live workers or benchmark data in the controller tests. Keep study materials private. Stop on failed containment, a broken control or missing prerequisites; investigate rather than scoring setup errors. Keep exact inputs, judgments, source edits, diagnostics and observations in the private SCB receipt study for this date. Record outcomes separately. This is a small local study, not a regeneration run.

@@ -1,11 +1,18 @@
 import { createHash } from "node:crypto";
 import { accessSync, constants, readFileSync, realpathSync, statSync } from "node:fs";
-import { dirname, isAbsolute, join, sep } from "node:path";
-import { checkpointQuality, summarizeQuality } from "./quality";
+import { dirname, isAbsolute, join, relative, sep } from "node:path";
+import { summarizeUsage } from "./usage";
+import { sourceDigest } from "./source-tree";
+import { checkSubmission } from "./submission";
+import { reconcileInventory } from "./inventory";
+import { catalogRevision, evaluatorRevision } from "./pins";
+import { checkpointQuality, summarizeQuality, unavailableQuality } from "./quality";
 import { checkpointCorrectness, summarizeCorrectness } from "./correctness";
 import { decodeLauncherResult, type LauncherResult } from "./launcher-result";
 import { isWithin } from "./paths";
-import { asObject, planReconstruction, type JsonObject, type VerdictSelection } from "./reconstruction";
+import { asObject, measurementMismatch, planReconstruction, type JsonObject, type VerdictSelection } from "./reconstruction";
+
+type PlannedCheckpoint = ReturnType<typeof planReconstruction>["checkpoints"][number];
 
 type JsonObservation =
   | { data: JsonObject; unavailable?: never }
@@ -27,6 +34,10 @@ function parseIndex(source: string): JsonObject {
   } catch {
     throw new Error("problem-run.json is not a JSON object.");
   }
+}
+
+function overlap(a: string, b: string): boolean {
+  return isWithin(a, b) || isWithin(b, a);
 }
 
 function childPath(directory: string, name: string): string {
@@ -128,6 +139,31 @@ class PackageReader {
     return selection;
   }
 
+  inventory(verdict: VerdictObservation, target: { problem: string; checkpoint: string },
+    run: ReturnType<typeof planReconstruction>["run"], pinned: boolean) {
+    if (!verdict.selected || !verdict.data) return null;
+    if (!pinned && !Object.hasOwn(verdict.data, "test_collection_hash")) {
+      return { state: "not_checked", reason: "No native inventory declared for this verdict." } as const;
+    }
+    if (run.catalogRevision !== catalogRevision) {
+      return { state: "unavailable", reason: "Cannot verify inventory for this catalog revision." } as const;
+    }
+    if (run.evaluatorRevision !== evaluatorRevision) {
+      return { state: "unavailable", reason: "Cannot verify inventory for this evaluator revision." } as const;
+    }
+    const location = this.location(verdict.path);
+    if ("unavailable" in location) return { state: "unavailable", reason: location.unavailable } as const;
+    const path = relative(this.root, join(dirname(location.path), "report.json"));
+    const report = this.observeJson(path);
+    if (!report.data) return { state: "unavailable", path, reason: "Execution report: " + report.unavailable } as const;
+    try {
+      return { state: "reconciled", path, ...reconcileInventory(verdict.data, report.data, target) } as const;
+    } catch (error) {
+      const reason = error instanceof Error ? error.message : "Unrecognized test evidence.";
+      return { state: "unavailable", path, reason } as const;
+    }
+  }
+
   private launcherResult(directory: string, id: string): { path: string } & LauncherResult {
     const path = childPath(directory, "result.json");
     let file: TextObservation;
@@ -157,6 +193,14 @@ class PackageReader {
     return { path, ...result };
   }
 
+  submission(submission: string | null, digest: string | null, selected: boolean) {
+    const submissionCheck = selected || submission !== null || digest !== null
+      ? checkSubmission(submission === null ? null : this.location(submission),
+        digest === null ? null : this.location(digest))
+      : null;
+    return { submission, digest, submissionCheck };
+  }
+
   attempt(id: string) {
     if (id === "." || id === ".." || id.includes("/") || id.includes("\0")) {
       throw new Error("Attempt IDs must be single path components.");
@@ -167,7 +211,47 @@ class PackageReader {
     return { attemptId: id, record, launcherResult: this.launcherResult(directory, id) };
   }
 
-  measurements(evidence: string | null) {
+  continuity(previous: PlannedCheckpoint | undefined, implementation: PlannedCheckpoint["implementation"],
+    first: ReturnType<PackageReader["attempt"]> | undefined) {
+    if (!previous || implementation === "supplied" || implementation === "not_started") return null;
+    if (!first && implementation === null) return null;
+    const link = { previousCheckpoint: previous.checkpoint, attemptId: first?.attemptId ?? null };
+    const unavailable = (reason: string) => ({ ...link, state: "unavailable" as const, reason });
+    if (!first) return unavailable("No first attempt indexed for this implementation.");
+    if (!previous.verdictSelection.selected || !previous.gradedSource) {
+      return unavailable("No preceding selected grade with an indexed source tree.");
+    }
+    const attempt = first.record?.data;
+    if (attempt?.attemptId !== first.attemptId || typeof attempt.startingFiles !== "string") {
+      return unavailable("No matching first attempt record with starting files.");
+    }
+    const graded = this.location(previous.gradedSource);
+    const base = join("attempts", first.attemptId);
+    const directory = this.location(base);
+    const starting = this.location(attempt.startingFiles, base);
+    if ("unavailable" in graded) return unavailable("Graded source: " + graded.unavailable);
+    if ("unavailable" in directory || "unavailable" in starting) return unavailable("Starting files not accessible.");
+    if (!isWithin(directory.path, starting.path) || overlap(graded.path, starting.path)) {
+      return unavailable("Expected separate graded and attempt source directories.");
+    }
+    const inputs = attempt.inputs;
+    if (inputs && typeof inputs === "object" && "assets" in inputs && typeof inputs.assets === "string") {
+      const assets = this.location(inputs.assets, base);
+      if ("path" in assets && (overlap(assets.path, starting.path) || overlap(assets.path, graded.path))) {
+        return unavailable("Source evidence overlaps the supplied assets.");
+      }
+    }
+    try {
+      const gradedDigest = sourceDigest(graded.path);
+      const startingDigest = sourceDigest(starting.path);
+      const state = gradedDigest === startingDigest ? "matched" : "mismatch";
+      return { ...link, state, gradedDigest, startingDigest } as const;
+    } catch {
+      return unavailable("Cannot verify both trees as readable, self-contained source directories.");
+    }
+  }
+
+  measurements(evidence: string | null, checkpoint: string) {
     const measurement = this.json(evidence === null ? null : childPath(evidence, "measurement.json"));
     const value = measurement?.data?.quality;
     const metadata = value && typeof value === "object" && !Array.isArray(value) ? value as JsonObject : null;
@@ -175,7 +259,8 @@ class PackageReader {
     const diagnostics = qualityReport?.data && qualityReport.path.endsWith("/quality.json")
       ? this.readText(qualityReport.path.slice(0, -"quality.json".length) + "quality.stderr.log")
       : null;
-    const quality = checkpointQuality(metadata, qualityReport?.data ?? null,
+    const mismatch = measurementMismatch(measurement?.data, checkpoint);
+    const quality = mismatch ? unavailableQuality(mismatch) : checkpointQuality(metadata, qualityReport?.data ?? null,
       diagnostics && "source" in diagnostics ? diagnostics.source : null);
     return { measurement, qualityReport, quality };
   }
@@ -184,20 +269,29 @@ class PackageReader {
 export function readReport(root: string) {
   const reader = new PackageReader(root);
   const source = reader.index();
-  const plan = planReconstruction(parseIndex(source.toString("utf8")));
-  const checkpoints = plan.checkpoints.map(({ checkpoint, attemptIds, verdictSelection, ...state }) => {
+  const index = parseIndex(source.toString("utf8"));
+  const plan = planReconstruction(index);
+  const checkpoints = plan.checkpoints.map(({ checkpoint, attemptIds, verdictSelection, ...state }, position) => {
+    const attempts = attemptIds.map((id) => reader.attempt(id));
+    const gradedSource = reader.reference(state.gradedSource, "graded source");
     const evidence = reader.reference(state.evidence, "evidence");
     const verdict = reader.verdict(verdictSelection);
+    const target = { problem: plan.run.problem, checkpoint, purpose: state.purpose };
+    const inventory = reader.inventory(verdict, target, plan.run, index.evidenceKind === "pinned-offline");
     return {
       checkpoint,
       ...state,
-      submission: reader.reference(state.submission, "submission"),
-      digest: reader.reference(state.digest, "digest"),
+      ...reader.submission(state.submission, state.digest, verdict.selected),
       verdict,
-      correctness: checkpointCorrectness(verdict, { problem: plan.run.problem, checkpoint, purpose: state.purpose }),
+      inventory,
+      correctness: inventory?.state === "unavailable"
+        ? { kind: "unavailable" as const, reason: inventory.reason }
+        : checkpointCorrectness(verdict, target),
       evidence,
-      attempts: attemptIds.map((id) => reader.attempt(id)),
-      ...reader.measurements(evidence),
+      gradedSource,
+      attempts,
+      sourceContinuity: reader.continuity(plan.checkpoints[position - 1], state.implementation, attempts[0]),
+      ...reader.measurements(evidence, checkpoint),
     };
   });
   return {
@@ -206,8 +300,12 @@ export function readReport(root: string) {
       indexSha256: createHash("sha256").update(source).digest("hex"),
       ...plan.run,
     },
+    unverifiedSubmissions: checkpoints
+      .filter(row => row.submissionCheck && row.submissionCheck.state !== "matched")
+      .map(row => row.checkpoint),
     correctness: summarizeCorrectness(checkpoints),
     quality: summarizeQuality(checkpoints),
+    usage: summarizeUsage(checkpoints),
     checkpoints,
   };
 }
