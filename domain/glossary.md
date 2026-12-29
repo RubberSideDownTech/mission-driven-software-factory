@@ -80,6 +80,7 @@ This glossary defines the **ubiquitous language** used across this software fact
 
 ## Human & Agent Authority
 
+* **Agent IT:** The work people do to equip agents for their tasks. It includes providing identities, tools, access and resources, as well as setting [operating limits](../decisions/0006-contain-agent-execution-through-infrastructure.md). For example, authorizing an agent to run one test server is Agent IT. Starting and stopping that server is the agent’s work.
 * **HITL (Human-in-the-Loop):** A mode where humans actively guide and approve steps directly as work proceeds.
 * **HNTL (Human-Near-the-Loop):** A mode where an agent works independently but a person reviews key steps. For example, the agent prepares a test run and waits for a reviewer to clear it to start.
 * **HOOTL (Human-Out-of-the-Loop):** A mode where an agent can start and finish a task on its own within limits set by people. For example, it can complete that test run without waiting for clearance if no stop condition is triggered.
