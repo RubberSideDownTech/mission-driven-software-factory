@@ -67,7 +67,7 @@ When('I inspect the enabled service on that same VM as the Roam account', { time
   const result = spawnSync('ssh', ['-F', this.config, '-T', '-a', '-oBatchMode=yes',
     '-oStrictHostKeyChecking=yes', '-oClearAllForwardings=yes', '-oConnectTimeout=15',
     'factory-roam', 'sudo', '-n', '-H', '-u', 'factory-roam', '/bin/bash', '-s', '--', id],
-  { input, encoding: 'utf8', timeout: 45_000 })
+  { input, encoding: 'utf8', timeout: 60_000 })
   const stages = new Map([
     [21, 'guest identity'], [22, 'systemd unit'], [23, 'process owner'], [24, 'Roam status'],
     [25, 'TCP listeners'], [26, 'loopback HTTP'], [255, 'SSH transport or login']

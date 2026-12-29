@@ -125,7 +125,10 @@ FACTORY_LIVE_CHECK=guest node ../node_modules/@cucumber/cucumber/bin/cucumber-js
 The probe checks the guest's instance ID against provider inventory,
 the enabled, active unit's main PID against the running Roam version and
 worker count, and ownership of the loopback listener and its HTTP response.
-It discards response bodies. A pass does not establish sign-in, access
+The probe gives a single HTTP request up to 25 seconds because the
+first response after startup can take longer than five seconds. It
+discards the body. This tests readiness, not response time under load.
+A pass does not establish sign-in, access
 through Tailscale or persistence across a reboot. A failure names the
 inspection stage, not necessarily the cause. Check guest readiness
 separately from startup script launcher status. Keep guest logs private.

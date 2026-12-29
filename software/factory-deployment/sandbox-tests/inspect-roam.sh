@@ -18,6 +18,6 @@ ss -H -ltnp | awk -v pid="$pid" -v port="$port" '
   END { exit (unexpected || count != 1) }
 '
 trap 'exit 26' ERR
-code=$(curl -q --noproxy '*' --max-time 5 -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:$port/")
+code=$(curl -q --noproxy '*' --max-time 25 -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:$port/")
 [[ $code == 200 ]]
 printf '%s\n' 'Roam 1.11.0 non-root; no workers; loopback only; HTTP 200'

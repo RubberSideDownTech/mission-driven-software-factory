@@ -55,3 +55,25 @@ The guest scenario failed intermittently after the repair, including after the r
 The temporary SSH public key changed instance metadata. Status correctly flagged that difference. After removing the entry we added, status matched. A repeat deploy stopped at the existing trial and the VM and disk IDs stayed the same.
 
 The private second-trial record identifies the original deployment by commit `41a37bf`, the in-place repair by tree `0bf63a60` and the diagnostic checks by tree `b5b0bdfe`. At this checkpoint deletion was still pending. Reconcile the VM and disk after the deadline. Only with empty inventory, no pending operation and enough authorized time and budget should we test the corrected installer from scratch. Keep owner access through Tailscale separate from the administrative login. Neither a working tunnel nor HTTP 200 proves an owner can sign in privately.
+
+## December 29, third trial: would a fresh installation work?
+
+The second trial's VM and disk were still listed five seconds past the deadline. The expired scenario started one minute past it and found neither. We made no manual deletion. With no unresolved create, we tested the same repair from scratch on a new Debian 12 VM. This was the last launch in the temporary access window, with the same shared-user exception and budget alerts, not hard caps. We used one e2-medium, one 30 GB auto-delete disk and a fixed ten-minute deadline.
+
+Preflight and deployment at `ae67350` passed. Our first running check extracted the **old** commit by mistake. We reproduced the startup mismatch with `41a37bf`. With the deployed commit, all eight running steps passed. Record the tested revision as well as the target: even a fresh checkout can be wrong for that VM.
+
+### A slow first response
+
+The corrected installer started Roam without manual repair. We verified the Debian package and pinned Node version through IAP. The guest test failed at the loopback HTTP step. Later requests returned 200 in milliseconds and the guest test passed. We suspected that the first request after startup needed more than the probe's five seconds.
+
+We repeated the canvas setting and guest reboot experiment. IAP could not connect to SSH during startup. Once we could connect, the first measured loopback request connected in under a millisecond but took **11.48 seconds** to return HTTP 200. The next took about three milliseconds. We observed a new boot with the same cloud resource IDs and deletion settings, the plugin still off and all four guest steps passing. We turned the plugin on and verified it loaded.
+
+We allowed one HTTP request up to 25 seconds, with no automatic retry. After a separate service restart, the revised guest scenario passed on its first run. A local synthetic HTTP fixture delayed a 200 response by 6.3 seconds. The previous check failed, the new one passed and a 503 still failed. Each invocation made one request. The measurement explains why five seconds can be too short. It does not establish why the first response was slow, explain every earlier failure or establish an acceptable user wait.
+
+We removed the temporary SSH entry and key. Status matched, repeat deployment was blocked and both resource IDs stayed the same. All eight running steps passed again.
+
+### Cleanup and next check
+
+Five seconds past the third deadline, status still found a VM and disk. The expired scenario started one minute past the deadline and found neither. A second check with the revised tests agreed. We did not intervene. We closed the local credential handoff. These checks do not cover other chargeable resources or final billing.
+
+The private December 29 trial record identifies the deployed commit above, the revised probe by tree `7cdb043c` and the separate HTTP fixture. This run supports a fresh installation and recovery of one setting. It did not test a retained deployment or owner sign-in. Before another launch, establish who can reach the proposed Tailscale endpoint. Then test the owner's sign-in and denial to an unauthorized client separately from what a local HTTP probe sees.
