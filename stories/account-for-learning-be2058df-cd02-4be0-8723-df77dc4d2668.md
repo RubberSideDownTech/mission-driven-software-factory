@@ -1,5 +1,5 @@
 # Account for consequential learning without a reminder — be2058df-cd02-4be0-8723-df77dc4d2668
-Status: Proposed
+Status: In progress
 Source: A hypothesis stayed in a workstream journal until someone asked. The steward wants agents to manage the notebook and experiments like a lab assistant, with validation along the way and interaction through chat or a future visual view. See [the team’s direction-change decision](../notebook/entries/2026-12-29-mission-research-assistant.md#follow-up-on-december-29-wait-for-team-confirmation), [unfinished work and reminders](../notebook/entries/2026-12-23-factory-learning.md#where-to-resume) and [existing journal practice](../AGENTS.md#continuous-learning-and-session-continuity).
 
 ## Outcome
