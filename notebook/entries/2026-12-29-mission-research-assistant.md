@@ -78,3 +78,11 @@ The assistant recovered the staged proposal, distinguished a reported review fro
 I would not take that question back to the steward yet. The reader lacked direct owner access, not necessarily a team decision. I asked the responsible workstream for the existing decision. Keep a missing fact separate from a proposed change that actually requires team confirmation.
 
 I revised the skill to narrow status requests and avoid inferring an ordering between unrelated recommendations. The two prompt delivery scenarios still passed. They don't establish whether the revised guidance changes decisions. The private recovery record retains the request sequence, the evidence relayed and the response. No test of unattended operation or claim that a registry is unnecessary.
+
+## December 29: the owner had the missing decision
+
+The deployment owner supplied a newer local story. I checked its outcome and safeguards. The operator had replaced the pipeline-only contract studied at `0e39478` with direct provisioning and an independent check of actual resources. The owner reported that the access question was already with the steward. Regeneration was a research suggestion, not assigned work. No research priority question needed to go back to the team. The synthetic finding still illustrates a limit of the old checks; it doesn't validate the new contract.
+
+With the revised skill at `0c1a6aa`, a fresh reader received the old finding and a shorter list of workstreams. It requested the deployment owner first. I relayed that report and the newer story excerpt, then had no further evidence for its second request. The reader surfaced the existing blocker without asking for reconfirmation. Its recommendation to defer regeneration could still suggest it was scheduled. Say “proposed, not assigned” instead.
+
+The question, source list and available evidence changed too. We can't credit the wording change alone. The useful check here was whether the recommendation still applied to the current contract. The private recovery record retains the local story version and walkthrough. No new assignment or access request.
