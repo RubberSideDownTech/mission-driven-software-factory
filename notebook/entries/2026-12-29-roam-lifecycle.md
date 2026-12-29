@@ -77,3 +77,18 @@ We removed the temporary SSH entry and key. Status matched, repeat deployment wa
 Five seconds past the third deadline, status still found a VM and disk. The expired scenario started one minute past the deadline and found neither. A second check with the revised tests agreed. We did not intervene. We closed the local credential handoff. These checks do not cover other chargeable resources or final billing.
 
 The private December 29 trial record identifies the deployed commit above, the revised probe by tree `7cdb043c` and the separate HTTP fixture. This run supports a fresh installation and recovery of one setting. It did not test a retained deployment or owner sign-in. Before another launch, establish who can reach the proposed Tailscale endpoint. Then test the owner's sign-in and denial to an unauthorized client separately from what a local HTTP probe sees.
+
+## December 29 follow-up: a hostname is not a sign-in
+
+We chose to separate [enrollment](../../stories/enroll-roam-3920fb54-e51d-4013-a55e-25d06eaed680.md) from provisioning. A still-running VM should not need replacing just because the operator has not finished signing in. The [earlier local proxy rehearsal](2026-12-24-roam-cloud-trial.md) used a browser that already had administrative access. How will a new owner authorize the first hostname?
+
+In a disposable local Roam 1.11.0 store, adding a top-level `hosts` list to `pi.json` produced an unknown-key warning. We then predicted the same warning only with that key and rejection of the new hostname with or without it. We started two fresh stores on separate loopback ports with `plugins.updateChecks` false, adding `"hosts":["node-01.lab.invalid"]` only in the second. After the loopback health check, we ran `pi-roam config check` against each running server’s directory and requested `/` with its loopback Host and with `Host: node-01.lab.invalid`.
+
+| Configuration | Config check | Loopback host and port | Synthetic hostname |
+|---|---|---|---|
+| Control | Exit 0 | HTTP 200 | HTTP 403 |
+| With hosts | Exit 1, unknown key ignored | HTTP 200 | HTTP 403 |
+
+The private December 29 paired hostname check (script digest prefix `50e9384d`) records the commands and results. We stopped both servers and removed the temporary stores. This rules out that key, not every way to configure a hostname. It says nothing about the host actually forwarded by [Tailscale Serve](https://tailscale.com/docs/features/tailscale-serve). No cloud controller or tailnet login was used in this check.
+
+For the [first private connection](../experiments/roam-cloud-factory.md#controller-only-setup-amendment-december-24), measure the forwarded host using a harmless page. If Roam needs that name added, try the owner's [Public address settings](https://github.com/earendil-works/pi/blob/v1.11.0/apps/roam/plugins/public-address/README.md) through a temporary private administrative connection. Stop if there is no private way to deliver the first sign-in. Do not infer access from a working proxy. Also reconcile the trial device separately: [tagged devices normally have key expiry disabled](https://tailscale.com/docs/features/tags#key-expiry).

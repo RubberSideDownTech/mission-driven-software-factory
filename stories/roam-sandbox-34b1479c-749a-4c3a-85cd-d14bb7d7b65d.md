@@ -1,5 +1,7 @@
 # Check and provision the first Roam sandbox VM — 34b1479c-749a-4c3a-85cd-d14bb7d7b65d
 Status: In progress
+Epic: Private Roam trial
+Order: 1
 Source: On 29 December 2026 the operator replaced the pipeline-only contract of PR #8 with direct local commands and authorized a bounded, disposable trial subject to safeguards.
 
 ## Outcome
