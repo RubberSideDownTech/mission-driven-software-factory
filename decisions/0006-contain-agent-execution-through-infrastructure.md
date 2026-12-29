@@ -6,7 +6,7 @@ An agent can misinterpret a request or act on untrusted material in a public rep
 
 ## Decision
 
-Assume any agent, including an orchestrator, may be compromised. Use infrastructure to restrict each workspace and worker to the data, services, actions and resources its task requires. Apply these limits to interactive and autonomous work, including spawned agents and generated code. Agents cannot expand their own permissions or grant a worker authority beyond the approved scope.
+Assume any agent, including an orchestrator, may be compromised. Apply the principle of least privilege through infrastructure: restrict each agent, workspace and worker to the data, services, actions and resources its task requires. Apply these limits to interactive and autonomous work, including spawned agents and generated code. Agents cannot expand their own permissions or grant a worker authority beyond the approved scope.
 
 Enforce [credential isolation](../domain/glossary.md#agent-traces--credentials): keep reusable service credentials outside the reach of people and agents inside the workspace. Mediate authentication to intended services and scope permissions to the authorized operations.
 
