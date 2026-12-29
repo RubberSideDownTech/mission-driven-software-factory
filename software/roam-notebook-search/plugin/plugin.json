@@ -1,0 +1,7 @@
+{
+  "name": "factory.notebook",
+  "title": "Factory notebook",
+  "description": "Consult the local factory notebook before asking the steward.",
+  "version": "0.2.0",
+  "requires": ["pi.harness", "pi.environments", "pi.tools"]
+}
