@@ -43,6 +43,11 @@ export function createArgs(t: Target, startup: string) {
   ]
 }
 
+export function instanceId(value: unknown): string | undefined {
+  if (typeof value !== 'string' || !/^[1-9][0-9]{0,19}$/.test(value)) return
+  if (BigInt(value) <= 0xffff_ffff_ffff_ffffn) return value
+}
+
 export type Resource = Record<string, unknown>
 export function record(value: unknown): value is Resource {
   return !!value && typeof value === 'object' && !Array.isArray(value)

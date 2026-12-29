@@ -139,3 +139,27 @@ Then('the outcome is uncertain and I am told to check status, not resubmit', fun
   assert.match(this.output, /unknown.*Do not resubmit.*factory status/)
   assert.equal(this.writes().length, 1)
 })
+
+When('I ask {string} for offline help without Bun or a target', function(this: Trial, command: string) {
+  this.run(command + ' --help', false, true)
+})
+Then('I see how to identify the VM and choose the tailnet during interactive sign-in', function(this: Trial) {
+  const commands = this.output.split('\n').map(line => line.match(/^\s*\.\/factory (\w+)\s{2,}/)?.[1]).filter(Boolean)
+  assert.deepEqual(commands, ['doctor', 'deploy', 'connect', 'status'])
+  for (const term of ['original instance ID', 'interactive Tailscale sign-in', 'tag:factory-controller',
+    'device approval', 'MagicDNS', 'Roam sign-in', 'remove the trial device', 'IAP', 'grants'])
+    assert.ok(this.output.includes(term), term)
+})
+Then('I see the exact numeric instance ID from creation without starting enrollment', function(this: Trial) {
+  assert.match(this.output, /^Original instance ID: 9988776655443322111$/m)
+  assert.doesNotMatch(readFileSync(join(this.home, 'observed'), 'utf8'), /tailscale/i)
+  assert.equal(this.writes().length, 1)
+})
+Then(/^(?:status does not offer a newly discovered ID as the original|no original instance ID is offered)$/, function(this: Trial) {
+  assert.doesNotMatch(this.output, /Original instance ID:|9988776655443322111|18446744073709551616/)
+})
+Then('deployment blocks connection because the instance ID changed', function(this: Trial) {
+  assert.equal(this.code, 3, this.output)
+  assert.match(this.output, /instance ID.*[Dd]o not connect/)
+  assert.doesNotMatch(this.output, /MATCH:|Original instance ID:/)
+})

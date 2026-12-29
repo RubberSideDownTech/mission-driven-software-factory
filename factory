@@ -1,12 +1,20 @@
 #!/bin/sh
 component="${0%/*}/software/factory-deployment"
-if { [ "$#" -eq 1 ] && [ "$1" = --help ]; } ||
-   { [ "$#" -eq 2 ] && [ "$1" = doctor ] && [ "$2" = --help ]; }; then
-  exec /bin/cat "$component/usage.txt"
-fi
-if [ "${1-}" = doctor ] && [ "$#" -ne 1 ]; then
-  echo 'Invalid invocation. Run ./factory doctor without options, or see ./factory doctor --help.' >&2
-  exit 2
+case "${1-}" in
+  --help)
+    if [ "$#" -eq 1 ]; then exec /bin/cat "$component/usage.txt"; fi
+    ;;
+  doctor|connect)
+    if [ "$#" -eq 2 ] && [ "$2" = --help ]; then exec /bin/cat "$component/usage.txt"; fi
+    if [ "$#" -ne 1 ]; then
+      echo "Invalid invocation. Run ./factory $1 without options, or see ./factory $1 --help." >&2
+      exit 2
+    fi
+    ;;
+esac
+if [ "${1-}" = connect ]; then
+  echo 'BLOCKED: connection setup is not available in this revision. Nothing changed. See ./factory connect --help.' >&2
+  exit 3
 fi
 if ! command -v bun >/dev/null 2>&1; then
   echo 'MISSING  Bun runtime. Install Bun 1.4.5 (https://bun.sh), then run ./factory --help. Checks incomplete.' >&2

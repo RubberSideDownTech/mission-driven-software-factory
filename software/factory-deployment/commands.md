@@ -51,6 +51,11 @@ Service output is suppressed to avoid logging sign-in links. Tailscale,
 owner enrollment and upgrade are outside this slice. The optional guest
 test below is separate from deployment.
 
+A successful deploy prints the numeric ID from the creation response after
+checking it against live inventory. Keep it privately. A later status
+check cannot recover that original identity. See `./factory connect --help`
+for preparation. This revision blocks connection setup without writes.
+
 Deployment enables [guest attributes](https://docs.cloud.google.com/compute/docs/metadata/manage-guest-attributes)
 on this VM so the Google guest agent can publish its SSH host keys at
 first boot. Read the host keys through the authenticated provider API
@@ -83,7 +88,7 @@ From `software/factory-deployment/`:
 ```sh
 bun check --no-script
 bash -n startup.sh
-node ../node_modules/@cucumber/cucumber/bin/cucumber-js --import sandbox-tests/steps.ts sandbox-tests/sandbox.feature
+node ../node_modules/@cucumber/cucumber/bin/cucumber-js --import sandbox-tests/steps.ts sandbox-tests/sandbox.feature sandbox-tests/connect.feature
 ```
 
 The scenarios run the real commands in temporary checkouts against an

@@ -1,5 +1,5 @@
 # Connect the existing Roam controller for private browser access — 3920fb54-e51d-4013-a55e-25d06eaed680
-Status: Proposed
+Status: In progress
 Epic: Private Roam trial
 Order: 2
 Source: On 29 December 2026 the operator named the private access step `./factory connect` in the sequence prepare, deploy, connect and check status. For the first trial, the operator chose network selection during interactive Tailscale sign-in.

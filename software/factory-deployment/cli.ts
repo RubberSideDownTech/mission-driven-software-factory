@@ -1,7 +1,7 @@
 import { spawnSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { createArgs, diskGB, drift, effectiveIngress, inWindow, link, machine, network,
+import { createArgs, diskGB, drift, effectiveIngress, inWindow, instanceId, link, machine, network,
   record, release, resources, subnet, target, vm, type Resource, type Target } from './trial.ts'
 
 const script = join(import.meta.dirname, 'startup.sh')
@@ -82,7 +82,7 @@ function blocked(detail: string) {
   return 3
 }
 
-function status(t: Target) {
+function status(t: Target, originalId?: string) {
   const { instances, disks } = inventory(t)
   if (Date.parse(t.expires) <= Date.now()) {
     if (!instances.length && !disks.length)
@@ -93,6 +93,8 @@ function status(t: Target) {
     return blocked('No VM or disk observed. Check for pending operations before deploying.')
   if (instances.length !== 1 || disks.length !== 1)
     return blocked('Unexpected inventory. Inspect for missing or leftover resources.')
+  if (originalId && instances[0].id !== originalId)
+    return blocked('Original instance ID not confirmed. Do not connect or redeploy. Reconcile the trial.')
   return assess(t, instances[0], disks[0])
 }
 
@@ -117,16 +119,24 @@ function firstAttempt(t: Target, deploy: boolean) {
   }
 
   console.log('Requesting one paid VM and boot disk. Scheduled deletion does not guarantee cleanup.')
+  let originalId: string
   try {
     const created = resources(compute(t, ...createArgs(t, script)))
-    if (created.length !== 1 || created[0].name !== vm ||
+    const id = instanceId(created[0]?.id)
+    if (!id || created.length !== 1 || created[0].name !== vm ||
       created[0].zone !== link(t, 'zones/' + t.zone)) throw new Error()
+    originalId = id
   } catch {
     console.error('Create outcome unknown. Do not resubmit. ' + reconcile)
     return 1
   }
   console.log('Create acknowledged. ' + reconcile)
-  return status(t)
+  const result = status(t, originalId)
+  if (result === 0) {
+    console.log('Original instance ID: ' + originalId)
+    console.log('Keep this ID privately for connection setup. Later inventory cannot prove the original identity.')
+  }
+  return result
 }
 
 function main(args: string[]) {

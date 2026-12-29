@@ -5,6 +5,7 @@ const args = process.argv.slice(2)
 const home = process.env.HOME!
 const fault = process.env.FAULT
 const name = 'factory-roam'
+const id = '9988776655443322111'
 const state = join(home, 'observed')
 const project = 'synthetic-lab'
 const prefix = 'https://www.googleapis.com/compute/v1/projects/' + project
@@ -37,6 +38,7 @@ function provider() {
       if (fault === 'a surviving VM') return [{ name }]
       if (!created || fault === 'a missing VM') return []
       return [{
+        id: fault === 'a replacement before post-create inspection' ? '9988776655443322112' : id,
         name, selfLink: zone + '/instances/' + name, zone: fault === 'a different zone' ? zone + 'x' : zone,
         status: fault === 'the VM has stopped' ? 'TERMINATED' : 'RUNNING',
         labels: fault === 'a missing trial label' ? {} : { factory: 'roam-trial' },
@@ -86,7 +88,11 @@ function provider() {
       writeFileSync(state, readFileSync(script))
       if (fault === 'a lost reply after creation') throw new Error()
       if (fault === 'a successful create with warnings') console.error('WARNING: DISK_SIZE_LARGER_THAN_IMAGE_SIZE')
-      return [{ name, zone }]
+      if (fault === 'a missing creation ID') return [{ name, zone }]
+      if (fault === 'a malformed creation ID') return [{ name, zone, id: 'PRIVATE PROVIDER DETAIL' }]
+      if (fault === 'an unquoted creation ID') return [{ name, zone, id: Number(id) }]
+      if (fault === 'an oversized creation ID') return [{ name, zone, id: '18446744073709551616' }]
+      return [{ name, zone, id }]
     }
     default: throw new Error()
   }

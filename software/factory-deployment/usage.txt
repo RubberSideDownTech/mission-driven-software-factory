@@ -1,8 +1,10 @@
 Direct Roam sandbox trial | run from the checkout, no Pi or pipeline
   ./factory --help                offline, no credentials or Bun
-  ./factory doctor --help         same offline instructions, no cloud calls
+  ./factory doctor --help         offline preparation and connection guide
+  ./factory connect --help        same guide, no cloud calls
   ./factory doctor                read-only checks for a FIRST deployment
   ./factory deploy                create one paid VM only if inventory is empty
+  ./factory connect               private browser setup (blocked in this revision)
   ./factory status                inspect live infrastructure, never repair it
 
 Example in an authorized environment with Bun 1.4.5 and gcloud 596 on PATH:
@@ -40,14 +42,32 @@ Operator safeguards before spending (doctor cannot verify all of these):
   Run ./factory doctor again after correcting a setup problem. A preflight
   pass is not authorization to deploy. After an attempt use status instead.
 
-Private browser access (not installed or checked by these commands):
-  Before enrollment, have the tailnet administrator review all effective
-  grants and ACLs. A narrow grant cannot cancel an existing broad allow.
-  Plan Tailscale Serve over HTTPS on TCP 443 for approved devices only.
-  Never use public Funnel. Keep Roam on loopback and require Roam sign-in.
-  Test an approved owner's access, rejection of an unauthorized device
-  and denial of private content to a connected but signed-out browser.
-  IAP is for administration. It does not establish browser access.
+Prepare for private browser access:
+  A successful deploy prints the original instance ID from creation.
+  Keep it privately. Never substitute an ID from a later status check.
+  If missing, reconcile the trial; do not connect or deploy again.
+  FACTORY_NETWORK names the GCP VPC, not the Tailscale network.
+  Have the tailnet administrator enable device approval, MagicDNS and
+  HTTPS certificates. Use a neutral hostname: certificates reveal names.
+  Review effective grants and ACLs. A narrow grant cannot cancel a broad
+  allow. Permit only the owner's approved devices to reach the controller
+  on TCP 443. No reverse access to personal devices or tailnet SSH.
+  IAP SSH is for administration, not ordinary browser access.
+
+  ./factory connect is not implemented yet. It exits 3 without changes.
+  Planned setup, not a session to keep running:
+  Use the same trial settings, original instance ID and private IAP access.
+  Choose or confirm the tailnet during interactive Tailscale sign-in.
+  No separate tailnet ID, DNS name or reusable enrollment key is required.
+  Check membership and device approval, require tag:factory-controller
+  as the only tag and confirm access rules before enabling
+  Tailscale Serve over HTTPS. Never use Funnel.
+  Keep Roam on loopback and require separate Roam sign-in. Test owner
+  access, rejection of an unauthorized device and denial of private
+  content to a signed-out browser. Infrastructure MATCH proves none of these.
+  A wrong selection may already have joined the device. On a mistake or
+  trial end, including partial setup, remove the trial device in Tailscale
+  Machines and verify it is gone separately from VM and disk cleanup.
 
 Target: factory-roam, e2-medium, 30 GB boot disk, ephemeral external IPv4
 for egress, no VM service account. VM guest attributes enabled for SSH
