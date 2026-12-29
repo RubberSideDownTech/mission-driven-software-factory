@@ -4,7 +4,7 @@
 
 ## What prompted this
 
-A hypothesis stayed in one workstream's notes until the steward asked about it. The steward then had to connect two related investigations. Better search alone would not have done either job. In particular, a search of committed main and the caller's HEAD cannot establish that no draft exists elsewhere. The [proposed milestone story](../../stories/account-for-learning-be2058df-cd02-4be0-8723-df77dc4d2668.md) addresses recording, review and chat handoff. It does not yet settle coordination between sessions or changes of direction.
+A hypothesis stayed in one workstream's notes until the steward asked about it. The steward then had to connect two related investigations. Better search alone would not have done either job. In particular, a search of committed main and the caller's HEAD cannot establish that no draft exists elsewhere. The [proposed milestone story](../../stories/account-for-learning-be2058df-cd02-4be0-8723-df77dc4d2668.md) addresses recording, review and chat handoff. At the time of the discussion it did not yet settle coordination between sessions or changes of direction. See the [follow-up below](#follow-up-on-december-29-wait-for-team-confirmation).
 
 ## What the steward wants
 
@@ -22,7 +22,7 @@ Keep three answers separate: **Did the experiment finish? What did the evidence 
 
 My recommendation: keep the original prediction, link the dated result, and have agents pursue independent checks of the evidence and interpretation. A missing check stays visible; it isn't a pass. Bring the team a short message in its existing conversation: what changed, what is still uncertain, what to investigate next and why. Do not make the team reconstruct the evidence from other sessions.
 
-**Open decision:** After proposing the shift from data entry to approval delays, must the assistant wait for the team to confirm the shift, or may it proceed within existing authority after notifying them? For the first use I would wait for confirmation of that change, not routine research steps. Neither a notification nor that confirmation overrides the [rules for experiments](../experiments/experiment_spec.md), [independent review](../../decisions/0002-validate-artifacts-at-handoff.md) or [integration](../../decisions/0007-review-public-changes-before-integration.md).
+**Question at the time:** After proposing the shift from data entry to approval delays, must the assistant wait for the team to confirm the shift, or may it proceed within existing authority after notifying them? For the first use I would wait for confirmation of that change, not routine research steps. Neither a notification nor that confirmation overrides the [rules for experiments](../experiments/experiment_spec.md), [independent review](../../decisions/0002-validate-artifacts-at-handoff.md) or [integration](../../decisions/0007-review-public-changes-before-integration.md).
 
 ## What to leave open
 
@@ -31,3 +31,9 @@ My recommendation: keep the original prediction, link the dated result, and have
 - Less human engineering effort per validated outcome is a hypothesis. Check quality, maintenance effort and rework as well as time before claiming improvement. See [the original engineering question](../index.md#what-should-we-try-next).
 
 Narrow now to the chat handoff above, using supplied evidence. Can the team understand and influence the next move without coordinating agents itself? Watch for reminders, an unannounced pivot, an unsupported conclusion or unnecessary requests for approval. Leave automatic launches, a visualization and the full portfolio for later. No experiment ran in this discussion.
+
+## Follow-up on December 29: wait for team confirmation
+
+The steward confirmed the choice for the first assistant: **present the finding and wait for team confirmation before pursuing a new direction**. Notification alone would keep the team informed but could leave them unable to influence the next move. Routine work within the agreed direction and existing limits continues.
+
+In the referral example, checking the 48-hour measurement is routine. Assigning a new investigation into approval delays must wait. “Why approval?” asks for an explanation; it does not confirm the change. “Yes, investigate approval delays” confirms that direction, not a change to approval rules. The [revised handoff story](../../stories/account-for-learning-be2058df-cd02-4be0-8723-df77dc4d2668.md#ac-12) carries this distinction into the two-session example. This is an intended behavior, not a report of a working assistant.

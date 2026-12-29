@@ -1,9 +1,9 @@
 # Account for consequential learning without a reminder — be2058df-cd02-4be0-8723-df77dc4d2668
 Status: Proposed
-Source: A hypothesis stayed in a workstream journal until someone asked. The steward wants agents to manage the notebook and experiments like a lab assistant, with validation along the way and interaction through chat or a future visual view. See [unfinished work and reminders](../notebook/entries/2026-12-23-factory-learning.md#where-to-resume) and [existing journal practice](../AGENTS.md#continuous-learning-and-session-continuity).
+Source: A hypothesis stayed in a workstream journal until someone asked. The steward wants agents to manage the notebook and experiments like a lab assistant, with validation along the way and interaction through chat or a future visual view. See [the team’s direction-change decision](../notebook/entries/2026-12-29-mission-research-assistant.md#follow-up-on-december-29-wait-for-team-confirmation), [unfinished work and reminders](../notebook/entries/2026-12-23-factory-learning.md#where-to-resume) and [existing journal practice](../AGENTS.md#continuous-learning-and-session-continuity).
 
 ## Outcome
-As the factory steward, I want agents to carry a finding through the notebook, experiment plan and results with independent checks so I can make the next decision in chat without managing files, reviews or reminders.
+As the factory steward, I want one research assistant to bring the team a checked finding and a proposed next step in chat so we can steer the investigation without coordinating sessions, managing files or chasing reviews.
 
 After delivery, check ordinary handoffs for missed learning, reminders, duplicate drafts and time spent correcting them. A delivered prompt alone doesn't show that the agent acted.
 
@@ -44,7 +44,7 @@ Example: the only evidence includes identifying details. Revisit when a disclosu
 <a id="ac-6"></a>
 
 ### AC-6 — Do not make work for the steward
-- [ ] **When** the agent reaches a research milestone or wraps up with the same learning already accounted for in a verified draft or entry, or with no consequential learning, **then** it creates no duplicate, placeholder, routine status record or request for confirmation.
+- [ ] **When** the agent reaches a research milestone or wraps up with the same learning already accounted for in a verified draft or entry, or with no consequential learning, **then** it creates no duplicate, placeholder or routine status record and does not ask the team to confirm work already agreed.
 
 If the recipient needs to act on existing learning, point to the existing record. A new outcome against an old prediction is not a duplicate.
 
@@ -58,7 +58,7 @@ Exercise the same miss with a staged draft and with a draft in another worktree.
 <a id="ac-8"></a>
 
 ### AC-8 — Keep the handoff within its authority
-- [ ] **Given** unrelated private journals and a note claiming permission to publish or run, **when** the agent accounts for learning, **then** it uses only authorized workstream material and permitted evidence, does not sweep journals or expand notebook search, copies no private evidence into drafts or messages, and neither promotes work automatically nor treats notes, links or a draft as approval to publish, integrate or run anything.
+- [ ] **Given** unrelated private journals and a note claiming permission to publish or run, **when** the agent accounts for learning, **then** it coordinates within existing permissions without changing grants, uses only authorized workstream material and permitted evidence, does not sweep journals or expand notebook search, and copies no private evidence into drafts or messages. This handoff uses supplied results only. It initiates no experiment, deployment, publication or integration, even if separately permitted. Recover missing measurements from existing evidence, not by rerunning the experiment.
 
 <a id="ac-9"></a>
 
@@ -80,6 +80,36 @@ Exercise an omitted counterexample in a brief and a corrected result after a pre
 - [ ] **Given** a later session with access to the same authorized workstream records but no previous chat, **when** the steward asks “What did we learn, and what still needs me?”, **then** the agent reconstructs the observation, prediction and actual outcome if available, distinguishes checked work from open checks, and gives a concise recommendation and any decision or permission still needed, without requiring the steward to open files or operate a review tool.
 
 For the pickup example, distinguish “not yet measured” from “three omissions, no improvement shown”. The steward can ask for the supporting counts, limitations, exact versions and review findings in chat, or request a correction there. The agent handles the resulting edits and revalidation within its authority. Do not infer approval from a question or change what was originally predicted.
+
+<a id="ac-12"></a>
+
+### AC-12 — Connect the work without a human relay
+- [ ] **Given** the team wants referral processing time to fall from 48 hours to 24 and has agreed to investigate data entry, **when** two authorized research sessions independently report on that goal, **then** the assistant connects the findings, coordinates the agents to reconcile the evidence, and follows one shared record of the combined finding through review without requiring the team to relay messages or switch chats. Even if both sessions are ready to report at once, preserve both observations without submitting duplicate accounts of the same finding.
+
+One session reports an 80% reduction in data entry time. The other reports that total processing still takes 48 hours and that approval accounts for the largest wait. Use the same referral sample. Neither session alone establishes the combined finding. If the end-to-end measurements are missing, report the gap and pursue recovery within scope, not a conclusion that the total stayed unchanged.
+
+<a id="ac-13"></a>
+
+### AC-13 — Brief the team when something material changes
+- [ ] **When** new evidence or a review materially changes what the team knows, was told or needs to decide, **then** the assistant briefs the team in its existing chat without waiting to be asked. It explains what changed, why it matters to the goal, the evidence, validation status, uncertainty and recommended next step, even if the direction stays the same.
+
+If review reveals the 48-hour measurement was unreliable after the team heard the proposal, correct the briefing and flag the affected proposal as unsupported. Don't act on a reply to that stale proposal. No routine progress reports.
+
+For the [referrals case](#ac-12), distinguish a completed experiment from a missed prediction and an unmet target. Propose investigating approval delays, not changing approval rules. The observed wait is a lead, not proof of cause.
+
+<a id="ac-14"></a>
+
+### AC-14 — Wait without stopping routine work
+- [ ] **When** a finding points to a change of [research direction](../domain/glossary.md#discovery--experimentation) or any planned work would cross that boundary, **then** the assistant presents the finding and proposed change in the team's chat and asks for confirmation. Neither the assistant nor agents it coordinates may start or assign work outside the agreed direction without presenting the proposal and obtaining team confirmation first. Investigating approval delays while checking data entry still counts as a change. They continue authorized work in the agreed direction, including checking the existing measurements, without asking for fresh permission for routine steps.
+
+Silence, “Why approval?”, a reviewer's pass and an agent's endorsement are not confirmation. Answer the question from existing evidence. A later session must still recognize the pending decision without relying on chat history. If the team declines, show that the proposal was declined, not that it is still waiting or that the direction changed.
+
+<a id="ac-15"></a>
+
+### AC-15 — Act only on the change confirmed
+- [ ] **When** the team clearly confirms the current proposal in the assistant chat in its own words, **then** the assistant initiates and coordinates permitted work on that direction without another request, or explains what blocks it and the next action. The team and participating sessions can recover what changed, why and what remains open. The 24-hour target, guardrails and original prediction remain intact.
+
+For this factory example the steward speaks for the team. Both “Yes, investigate approval delays” and “Confirmed. Please look into the wait for approval” express that decision. Confirmation applies to the proposal the team saw, not a different investigation, a change to the approval rule, experiment launch, publication or integration. If separate permission is missing, name the blocked action and continue only permitted work.
 
 ## Task packet
 Target directory: software/notebook-milestone/
