@@ -1,0 +1,31 @@
+#!/bin/bash
+set -euo pipefail
+inputs=$(dirname "$(realpath "$0")")
+source "$inputs/seed-projects"
+scratch=$(mktemp -d)
+trap 'rm -rf "$scratch"' EXIT
+make_projects "$scratch"
+export UV_CACHE_DIR="$PWD/seed" UV_PYTHON="$PWD/python/bin/python3" UV_NO_CONFIG=1 UV_PYTHON_DOWNLOADS=never
+mkdir seed
+platform=x86_64-manylinux_2_28
+uv pip install --python check/bin/python --python-platform "$platform" --only-binary :all: \
+  --require-hashes -r "$inputs/scorer-requirements.txt"
+uv pip install --target "$scratch/packages" --python-platform "$platform" --only-binary :all: \
+  --require-hashes -r "$inputs/seed-requirements.txt"
+uv sync --directory "$scratch/target" --no-build --python-platform "$platform"
+for minor in 310 311; do
+  {
+    printf '\n[tool.uv]\nconstraint-dependencies = [\n'
+    echo "  \"rpds-py==0.30.0; python_version < '3.11'\","
+    sed -E "s/ .*//;s/^(rpds-py==.*)/\\1; python_version >= '3.11'/;s/^/  \"/;s/$/\",/" "$inputs/seed-requirements.txt"
+    echo ']'
+  } >>"$scratch/$minor/pyproject.toml"
+  uv lock --directory "$scratch/$minor" --no-build
+done
+uv cache prune
+find seed -type l -lname "$UV_CACHE_DIR/*" -exec sh -ec '
+  for link do
+    ln -srfT "$(readlink "$link")" "$link"
+  done' sh {} +
+test -z "$(find seed -type l -lname '/*' -print -quit)"
+test -z "$(find seed -xtype l -print -quit)"

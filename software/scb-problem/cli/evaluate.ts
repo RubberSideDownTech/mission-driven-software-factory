@@ -2,17 +2,20 @@ import { execFileSync, spawnSync } from "node:child_process";
 import {
   accessSync, chmodSync, closeSync, constants, copyFileSync, lstatSync,
   mkdirSync, mkdtempSync, openSync, readFileSync, readdirSync, realpathSync,
-  rmSync, statSync, writeFileSync,
+  renameSync, rmSync, statSync, unlinkSync, writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { delimiter, dirname, join } from "node:path";
+import { basename, delimiter, dirname, join } from "node:path";
+import { reconcileInventory } from "../../scb-analysis/inventory.ts";
+import { evaluatorRevision } from "../../scb-analysis/pins.ts";
+import { asObject } from "../../scb-analysis/reconstruction.ts";
 import { qualityMetrics, scorer as qualityScorer } from "../../scb-analysis/quality.ts";
 import { directoryLocation, isWithin } from "../../scb-analysis/paths.ts";
 import { catalogRevision } from "./problems.ts";
 import type { WorkRequest } from "./request.ts";
 import { prepareGuardedUv } from "./guarded-uv.ts";
 
-export const evaluatorRevision = "de70a479acce7b565d2d0c772f48d7c881c15510";
+export { evaluatorRevision };
 const { version: scorerVersion, options: scoreOptions } = qualityScorer;
 type Request = Extract<WorkRequest, { command: "evaluate" }>;
 
@@ -130,22 +133,61 @@ function runLogged(
   }
 }
 
-function preserveReport(from: string, to: string): void {
-  if (exists(from) && lstatSync(from).isFile()) copyFileSync(from, to, constants.COPYFILE_EXCL);
+const evaluationPrefix = "scb-evaluate-";
+
+function regularFile(path: string) {
+  return exists(path) && lstatSync(path).isFile();
 }
 
-export function validateVerdict(path: string, request: Request): void {
-  const verdict = object(JSON.parse(readFileSync(path, "utf8")));
-  if (verdict?.schema_version !== 1 ||
-      verdict.problem_name !== request.problem || verdict.checkpoint_name !== `checkpoint_${request.checkpoint}` ||
-      verdict.infrastructure_failure !== false ||
-      (verdict.pytest_exit_code !== 0 && verdict.pytest_exit_code !== 1) ||
-      typeof verdict.pytest_collected !== "number" || !Number.isSafeInteger(verdict.pytest_collected) ||
-      verdict.pytest_collected < 1 ||
-      typeof verdict.test_collection_hash !== "string" || !verdict.test_collection_hash ||
-      !object(verdict.tests) || !object(verdict.pass_counts) || !object(verdict.total_counts)) {
-    throw new Error("SCB did not return a completed verdict for the requested target");
+function nativeReports(nativeOutput: string) {
+  if (!exists(nativeOutput) || !lstatSync(nativeOutput).isDirectory()) return [];
+  const files = [join(nativeOutput, "evaluation.json")];
+  const reports = join(nativeOutput, "evaluation");
+  if (exists(reports) && lstatSync(reports).isDirectory()) files.push(join(reports, "report.json"));
+  return files.filter(regularFile);
+}
+
+export function retainInterruptedEvaluation(workerRoot: string) {
+  const output = join(workerRoot, "grade");
+  if (!exists(output) || !lstatSync(output).isDirectory()) return;
+  const pending = readdirSync(workerRoot, { withFileTypes: true })
+    .filter(entry => entry.isDirectory() && entry.name.startsWith(evaluationPrefix));
+  if (pending.length !== 1) return;
+  const work = join(workerRoot, pending[0].name);
+  const audit = join(work, "uv-guard.jsonl");
+  if (regularFile(audit)) renameSync(audit, join(output, "uv-guard.jsonl"));
+  const diagnostics = join(output, "diagnostics");
+  if (!exists(diagnostics)) mkdirSync(diagnostics, { mode: 0o700 });
+  if (!lstatSync(diagnostics).isDirectory()) return;
+  for (const report of nativeReports(join(work, "eval"))) {
+    const name = basename(report);
+    renameSync(report, join(diagnostics, name));
+    const interruptedCopy = join(output, name);
+    if (regularFile(interruptedCopy)) unlinkSync(interruptedCopy);
   }
+}
+
+export function retainEvaluation(nativeOutput: string, output: string, guard: { audit: string; verify(): void }) {
+  let destination = output;
+  try {
+    guard.verify();
+  } catch (error) {
+    destination = join(output, "diagnostics");
+    mkdirSync(destination, { mode: 0o700 });
+    writeFileSync(join(destination, "rejection.txt"), message(error) + "\n", { flag: "wx" });
+    throw error;
+  } finally {
+    if (regularFile(guard.audit)) copyFileSync(guard.audit, join(output, "uv-guard.jsonl"), constants.COPYFILE_EXCL);
+    for (const report of nativeReports(nativeOutput)) {
+      copyFileSync(report, join(destination, basename(report)), constants.COPYFILE_EXCL);
+    }
+  }
+}
+
+export function validateVerdict(path: string, reportPath: string, request: Request): void {
+  const verdict = asObject(JSON.parse(readFileSync(path, "utf8")));
+  const report = asObject(JSON.parse(readFileSync(reportPath, "utf8")));
+  reconcileInventory(verdict, report, { problem: request.problem, checkpoint: `checkpoint_${request.checkpoint}` });
 }
 
 function grade(request: Request, source: string, output: string, work: string, claimed: () => void) {
@@ -219,20 +261,10 @@ function grade(request: Request, source: string, output: string, work: string, c
     "-c", String(request.checkpoint), "-e", "configs/environments/local-py.yaml",
   ], { cwd: scb, env: { ...env, PATH: guardedUv.path, BUN_RUNTIME_TRANSPILER_CACHE_PATH: "0" } },
   join(output, "evaluation.stdout.log"), join(output, "evaluation.stderr.log"));
-  preserveReport(guardedUv.audit, join(output, "uv-guard.jsonl"));
-  guardedUv.verify();
-  const verdict = join(nativeOutput, "evaluation.json");
-  const nativeReports = join(nativeOutput, "evaluation");
-  if (exists(nativeOutput) && lstatSync(nativeOutput).isDirectory()) {
-    if (exists(nativeReports) && lstatSync(nativeReports).isDirectory()) {
-      preserveReport(join(nativeReports, "report.json"), join(output, "report.json"));
-    }
-    preserveReport(verdict, join(output, "evaluation.json"));
-  }
+  retainEvaluation(nativeOutput, output, guardedUv);
   if (evaluation.error) throw evaluation.error;
   if (evaluation.status !== 0) throw new Error(`SCB evaluator stopped (${evaluation.signal ?? evaluation.status})`);
-  validateVerdict(join(output, "evaluation.json"), request);
-  if (!exists(join(output, "report.json"))) throw new Error("SCB did not return the native test report");
+  validateVerdict(join(output, "evaluation.json"), join(output, "report.json"), request);
 
   const quality = join(output, "quality.json");
   const diagnostics = join(output, "quality.stderr.log");
@@ -269,7 +301,7 @@ export function evaluate(request: Request, isolated?: (request: Request) => void
     if (isWithin(source, tempRoot) || isWithin(output, tempRoot)) {
       throw new InvalidInput("The grader TMPDIR must be outside --source and --output");
     }
-    work = mkdtempSync(join(tempRoot, "scb-evaluate-"));
+    work = mkdtempSync(join(tempRoot, evaluationPrefix));
     grade(request, source, output, work, () => { retained = output; });
     return { code: 0, text: `Evaluation completed for ${target}. Evidence: ${output}` };
   } catch (error) {

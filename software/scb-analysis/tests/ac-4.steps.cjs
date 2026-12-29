@@ -53,6 +53,91 @@ Given("the relocated eve_jump_planner archive and an extra unselected verdict co
   relocate(this, staged);
 });
 
+Given("a pinned normal grade where both collected tests passed and the extra test {word}", function (extra) {
+  assert.ok(["failed", "passed"].includes(extra));
+  const passed = extra === "passed" ? 3 : 2;
+  const ids = ["a", "b", "example[two words]"];
+  const staged = stage(this);
+  const { run } = json(fixture);
+  const row = run.results[0];
+  row.verdict = "linked/evaluation.json";
+  run.results = [row];
+  run.checkpoints = [row.checkpoint];
+  run.evidenceKind = "pinned-offline";
+  run.status = "complete";
+  run.reason = null;
+  put(join(staged, "problem-run.json"), run);
+  put(join(staged, row.verdict), syntheticVerdict(row.checkpoint, [
+    ["Core", ids.slice(0, passed), ids.slice(passed)],
+  ], {
+    pytest_collected: 2, test_collection_hash: "21c861ee3c28c30696410069a40f51ef53f37f036b701bcf587195119ea07c64",
+    pass_counts: { Core: passed, Regression: 0, Functionality: 0, Error: 0 },
+    total_counts: { Core: 3, Regression: 0, Functionality: 0, Error: 0 },
+  }));
+  const report = {
+    exitcode: extra === "failed" ? 1 : 0,
+    summary: { passed, failed: 3 - passed, total: 3, collected: 3 },
+    tests: [ids[1], ids[0], ids[2]].map((id, i) => {
+      const outcome = i === 2 ? extra : "passed";
+      return {
+        nodeid: "test_checkpoint_1.py::" + id, keywords: [], outcome,
+        setup: { outcome: "passed" }, call: { outcome }, teardown: { outcome: "passed" },
+      };
+    }),
+  };
+  put(join(staged, "linked/report.json"), report);
+  put(join(staged, "checkpoint_1/grader/report.json"), report);
+  relocate(this, staged);
+});
+
+Given("the selected evidence has {string}", function (problem) {
+  const folder = join(this.correctnessWorkspace, "trial/linked");
+  const path = join(folder, "evaluation.json");
+  const verdict = json(path);
+  const indexPath = join(this.correctnessWorkspace, "trial/problem-run.json");
+  const index = json(indexPath);
+  if (problem === "an absent execution report") return rmSync(join(folder, "report.json"));
+  if (problem === "a hash but no pinned run marker or execution report") {
+    delete index.evidenceKind;
+    put(indexPath, index);
+    return rmSync(join(folder, "report.json"));
+  }
+  if (problem === "a different catalog revision") return put(indexPath, { ...index, revision: "other" });
+  if (problem === "a different evaluator revision") return put(indexPath, { ...index, evaluatorRevision: "other" });
+  if (problem === "a pinned run with no collection hash") delete verdict.test_collection_hash;
+  else if (problem === "a different collection hash") verdict.test_collection_hash = "a".repeat(64);
+  else if (problem === "an unexplained count") verdict.pytest_collected++;
+  else if (problem === "a changed result with no change in totals") {
+    verdict.tests["checkpoint_1-Core"].passed = ["example[two words]", "b"];
+    verdict.tests["checkpoint_1-Core"].failed = ["a"];
+  } else assert.fail(problem);
+  put(path, verdict);
+});
+
+Then("the analyst sees two collected tests, three outcomes and one execution outside the inventory", function () {
+  assert.deepEqual(this.correctnessReport.checkpoints[0].inventory, {
+    state: "reconciled", path: "linked/report.json", collected: 2, executed: 3, executionOnly: 1,
+  });
+});
+
+Then("the strict result is {int} of 3 tests passed and {int} of 1 checkpoint solved", function (passes, solves) {
+  const report = this.correctnessReport;
+  assert.deepEqual(report.checkpoints[0].correctness.counts.strict, counts(passes, 3));
+  assert.deepEqual(report.correctness.strict, solveRate(solves, 1));
+  assert.equal(report.correctness.observedNormalCheckpoints, 1);
+});
+
+Then("the analyst sees the selected verdict but no usable correctness because of {string}", function (reason) {
+  const report = this.correctnessReport;
+  const row = report.checkpoints[0];
+  assert.equal(row.verdict.data.total_counts.Core, 3);
+  assert.equal(row.inventory.state, "unavailable");
+  assert.ok(row.inventory.reason.includes(reason), row.inventory.reason);
+  assert.deepEqual(row.correctness, { kind: "unavailable", reason: row.inventory.reason });
+  assert.equal(report.correctness.observedNormalCheckpoints, 0);
+  assert.equal(report.correctness.strict.percent, null);
+});
+
 function syntheticVerdict(checkpoint, categories, overrides = {}) {
   const tests = Object.fromEntries(categories.map(([category, passed, failed]) => [
     `${checkpoint}-${category}`, { passed, failed, skipped: [] },
@@ -216,6 +301,10 @@ Then(/^the report shows strict test counts of 1\/11, 6\/19 and 10\/31 in checkpo
   ]);
 });
 
+Then("all three inventories are marked as not checked", function () {
+  assert.ok(this.correctnessReport.checkpoints.every(({ inventory }) => inventory.state === "not_checked"));
+});
+
 Then(/^it shows 0\/3 strict, 0\/3 isolated and 2\/3 core checkpoint solves with full coverage and the problem not solved$/, function () {
   assert.deepEqual(this.correctnessReport.correctness, {
     expectedCheckpoints: 3,
@@ -254,11 +343,12 @@ Then("all three checkpoints earn strict, isolated and core solve credit and the 
   });
 });
 
-Then("the report distinguishes normal and diagnostic counts, unavailable counts and an observed zero", function () {
+Then("the normal grade has 2 of 3 strict passes, the diagnostic has 2 of 2 and the empty grade has 0 of 0", function () {
   const report = this.correctnessReport;
   assert.deepEqual(report.checkpoints.map(({ checkpoint }) => checkpoint),
     Array.from({ length: 7 }, (_, index) => `checkpoint_${index + 1}`));
-  const [normal, diagnostic, interrupted, missing, inconsistent, zero, unattempted] = grades(report);
+  const [normal, diagnostic] = grades(report);
+  const zero = report.checkpoints[5].correctness;
   assert.deepEqual(normal, {
     kind: "normal", counts: { strict: counts(2, 3), isolated: counts(2, 2), core: counts(1, 1) },
   });
@@ -268,19 +358,24 @@ Then("the report distinguishes normal and diagnostic counts, unavailable counts 
   assert.deepEqual(zero, {
     kind: "normal", counts: { strict: counts(0, 0), isolated: counts(0, 0), core: counts(0, 0) },
   });
-  for (const [grade, reason] of [
-    [interrupted, /no verdict was selected/i],
-    [missing, /missing or unreadable/i],
-    [inconsistent, /passes exceed/i],
-    [unattempted, /no verdict was selected/i],
+});
+
+Then("interrupted, missing, inconsistent and unattempted grades have no counts", function () {
+  const results = grades(this.correctnessReport);
+  for (const [checkpoint, reason] of [
+    [3, /no verdict was selected/i],
+    [4, /missing or unreadable/i],
+    [5, /passes exceed/i],
+    [7, /no verdict was selected/i],
   ]) {
+    const grade = results[checkpoint - 1];
     assert.equal(grade.kind, "unavailable");
     assert.equal(Object.hasOwn(grade, "counts"), false);
     assert.match(grade.reason, reason);
   }
 });
 
-Then("it shows solve rates over the full plan with normal and diagnostic coverage counted separately", function () {
+Then("two normal grades and one diagnostic give 0 strict, 1 isolated and 1 core solve across all 7 checkpoints", function () {
   assert.deepEqual(this.correctnessReport.correctness, {
     expectedCheckpoints: 7,
     observedNormalCheckpoints: 2,

@@ -166,7 +166,9 @@ function prepareImplementation(mode, useShippedCatalog) {
   mkdirSync(join(software, "scb-analysis"));
   cpSync(join(factoryProblem, "cli"), join(cli, "cli"), { recursive: true });
   cpSync(join(factoryProblem, "scb"), join(cli, "scb"));
-  cpSync(join(factoryProblem, "../scb-analysis/help.ts"), join(software, "scb-analysis/help.ts"));
+  for (const file of ["help.ts", "pins.ts"]) {
+    cpSync(join(factoryProblem, "../scb-analysis", file), join(software, "scb-analysis", file));
+  }
   symlinkSync(dirname(require.resolve("yaml/package.json")), join(cli, "node_modules/yaml"), "dir");
   this.lineId = useShippedCatalog ? "plain-doer" : "offline-line";
   const catalogPath = join(lines, "catalog.json");
