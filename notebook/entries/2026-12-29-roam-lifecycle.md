@@ -80,7 +80,7 @@ The private December 29 trial record identifies the deployed commit above, the r
 
 ## December 29 follow-up: a hostname is not a sign-in
 
-We chose to separate [enrollment](../../stories/enroll-roam-3920fb54-e51d-4013-a55e-25d06eaed680.md) from provisioning. A still-running VM should not need replacing just because the operator has not finished signing in. The [earlier local proxy rehearsal](2026-12-24-roam-cloud-trial.md) used a browser that already had administrative access. How will a new owner authorize the first hostname?
+We chose to separate [enrollment](../../stories/connect-roam-3920fb54-e51d-4013-a55e-25d06eaed680.md) from provisioning. A still-running VM should not need replacing just because the operator has not finished signing in. The [earlier local proxy rehearsal](2026-12-24-roam-cloud-trial.md) used a browser that already had administrative access. How will a new owner authorize the first hostname?
 
 In a disposable local Roam 1.11.0 store, adding a top-level `hosts` list to `pi.json` produced an unknown-key warning. We then predicted the same warning only with that key and rejection of the new hostname with or without it. We started two fresh stores on separate loopback ports with `plugins.updateChecks` false, adding `"hosts":["node-01.lab.invalid"]` only in the second. After the loopback health check, we ran `pi-roam config check` against each running server’s directory and requested `/` with its loopback Host and with `Host: node-01.lab.invalid`.
 
