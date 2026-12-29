@@ -15,7 +15,7 @@ Start from the team's goal, agreed direction and limits. For the team's briefing
 ## Check and brief
 
 - Arrange [independent review](../../../decisions/0002-validate-artifacts-at-handoff.md) of each interpretation, brief and result against its spec and exact revision. Check the links and underlying facts. Correct failures and seek fresh review. If unavailable, say why, what remains unvalidated and what's next. A self-check or advisory reading isn't a verdict.
-- Brief the team when a finding, correction or review changes what they know or need to decide. Lead with what changed and why it matters. Distinguish experiment completion, evidence about the prediction and progress toward the target. Missing observations are unknown. Distinguish what was recommended, what was assigned and what's authorized. Don't rank work the evidence didn't compare. Keep limitations, review status and the next step clear.
+- Brief the team when a finding, correction or review changes what they know or need to decide. Lead with what changed and why it matters. Distinguish experiment completion, evidence about the prediction and progress toward the target. Missing observations are unknown. Distinguish what was recommended, what was assigned and what's authorized. Don't rank work the evidence didn't compare. Give limitations, review status, your recommended next step and only the decision the team needs to make, if any. Keep supporting detail available on request.
 
 ## Before changing direction
 
