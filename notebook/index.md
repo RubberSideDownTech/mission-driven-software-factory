@@ -26,6 +26,7 @@ The dated notes preserve questions and sources from before publication. The Dece
 | Can Roam coordinate work on separate machines? | [Isolation, recovery and idle costs](entries/2026-12-23-roam-control-plane.md) · [Proposed two-device rehearsal](experiments/roam-remote-workspace.md) |
 | Is a persistent Roam controller with replaceable workers viable? | [Session conclusion](entries/2026-12-24-roam-decision.md#session-conclusion-which-part-is-viable) · [One-setup handoff and costs at one, five and ten environments](entries/2026-12-24-roam-decision.md) |
 | How should a new session use Pi Roam for factory work? | [One failure, two reports and what must survive a change of controller](entries/2026-12-27-roam-handoff.md) |
+| Did the caller get the work when Fabro succeeded? | [Software Factory runs: what to show in Roam and what remains open](entries/2026-12-29-software-factory-runs.md) |
 | What should Roam coordinate, and who can authorize it? | [Claude trial, controller isolation and factory upgrades](entries/2026-12-24-roam-authority.md) |
 | Can a client agent use more machines than intended? | [Private workspaces, inherited grants and missing rules](entries/2026-12-27-roam-grants.md) |
 | What would prove the factory can run without my workstation? | [Browser preflight](entries/2026-12-24-roam-cloud-trial.md) · [Cloud acceptance checks](experiments/roam-cloud-factory.md) · [What a restart and passing tests missed](entries/2026-12-24-roam-offline-rehearsal.md) |
