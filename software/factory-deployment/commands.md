@@ -42,7 +42,9 @@ It stops at the first blocker. It will not pass after provisioning; use status.
 Deploy repeats preflight, requests one Debian 12 VM and inspects current
 resources. It does not wait for guest startup. The boot script checks the
 [Node 26.15.1 Linux x64 digest](https://nodejs.org/dist/v26.15.1/SHASUMS256.txt),
-installs Roam 1.11.0 without npm lifecycle scripts and starts a non-root
+installs Debian's libatomic1 runtime dependency and checks Node can report
+the pinned version before running npm. It installs Roam 1.11.0 without npm
+lifecycle scripts and starts a non-root
 systemd service. The image family and transitive packages are not immutable.
 The state directory lives on the boot disk across restarts, **not deletion**.
 Service output is suppressed to avoid logging sign-in links. Tailscale,
@@ -124,7 +126,25 @@ The probe checks the guest's instance ID against provider inventory,
 the enabled, active unit's main PID against the running Roam version and
 worker count, and ownership of the loopback listener and its HTTP response.
 It discards response bodies. A pass does not establish sign-in, access
-through Tailscale or persistence across a reboot.
+through Tailscale or persistence across a reboot. A failure names the
+inspection stage, not necessarily the cause. Check guest readiness
+separately from startup script launcher status. Keep guest logs private.
+
+If an authorized temporary SSH login adds a public key to instance
+metadata, expect status to flag startup drift while that entry exists.
+Run the infrastructure comparison before adding it. Remove only the
+trial's own entry, dispose of the temporary key and recheck status.
+Do not relax the metadata comparison to allow arbitrary SSH keys.
+
+For a supervised persistence check on an empty disposable trial, record
+the instance and disk IDs, deletion schedule, guest boot ID and state of
+an unused optional plugin. As the Linux user `factory-roam`, use
+the installed Roam CLI with the service's store to switch only that
+plugin off. Confirm the setting took effect. Reboot the guest once, not
+a cloud stop/start. Require a new boot ID, unchanged cloud IDs and
+deletion settings, a passing guest check without manual service startup
+and the plugin still off. Restore the plugin and verify it loads. This
+changes application state; the read-only scenarios do not perform it.
 
 After the original deadline and time for provider cleanup:
 

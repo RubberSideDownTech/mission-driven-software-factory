@@ -99,6 +99,7 @@ Then('the one create requests a bounded VM and a loopback Roam installation', fu
     assert.ok(args.includes(option), option)
   assert.ok(!args.some(a => a.includes('accelerator')))
   const script = readFileSync(join(this.home, 'observed'), 'utf8')
+  assert.match(script, /^apt-get install .*\blibatomic1\b/m)
   for (const term of ['@earendil-works/pi-roam@1.11.0', 'User=factory-roam', 'StateDirectory=factory-roam',
     'server --dir /var/lib/factory-roam/store --port 8799', 'systemctl enable --now factory-roam.service'])
     assert.ok(script.includes(term))
