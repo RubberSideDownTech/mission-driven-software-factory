@@ -39,6 +39,9 @@ class Trial {
       FACTORY_PROJECT: 'synthetic-lab', FACTORY_ZONE: 'us-central1-a',
       FACTORY_NETWORK: 'private-lab', FACTORY_EXPIRES: this.expires
     })
+    if (this.fault === 'an invalid zone') env.FACTORY_ZONE = 'PRIVATE PROVIDER DETAIL'
+    if (this.fault === 'a default network') env.FACTORY_NETWORK = 'default'
+    if (this.fault === 'a malformed deadline') env.FACTORY_EXPIRES = 'tomorrow'
     const result = spawnSync('./factory', command.split(' '), { cwd, env, encoding: 'utf8', timeout: 10000 })
     this.code = result.status
     this.output = result.stdout + result.stderr
@@ -68,6 +71,7 @@ Given(/^(only legacy .*|conflicting projects|a .*|an (?!acknowledged).*|no expli
   this.fault = fault
   if (fault === 'a deadline two hours away') this.expires = deadline(120)
 })
+When('I ask doctor for help without Bun or a target', function(this: Trial) { this.run('doctor --help', false, true) })
 When('I ask for help without Bun or a target', function(this: Trial) { this.run('--help', false, true) })
 When(/^I run "\.\/factory (.+)"( from a fresh checkout)?$/, function(this: Trial, args: string, fresh: string) {
   this.run(args, !!fresh)
@@ -77,6 +81,19 @@ Then('I see the commands, settings, costs and limits without any provider calls'
   for (const term of ['doctor', 'deploy', 'status', 'PROJECT', 'CLOUDSDK_CORE_PROJECT="$FACTORY_PROJECT"', 'ZONE', 'NETWORK', 'EXPIRES', 'paid', 'Exit 3', 'NOT verified'])
     assert.ok(this.output.includes(term))
   assert.equal(this.calls().length, 0)
+})
+Then('I can find the operator safeguards and private access guidance in the CLI', function(this: Trial) {
+  for (const term of ['one writer', 'one hour', 'independent cleanup', 'egress', '35.235.240.0/20', 'Tailscale Serve', 'Funnel'])
+    assert.ok(this.output.includes(term), term)
+  assert.doesNotMatch(this.output, /commands\.md/)
+})
+Then('I see {string} and the offline help command without any provider calls', function(this: Trial, action: string) {
+  assert.ok(this.output.includes(action) && this.output.includes('./factory doctor --help'), this.output)
+  assert.equal(this.calls().length, 0)
+})
+Then('I see the private access checks left to the operator', function(this: Trial) {
+  for (const term of ['NOT CHECKED: Tailscale', 'operator', 'unauthorized device', './factory doctor --help'])
+    assert.ok(this.output.includes(term), term)
 })
 Then('the check passes without changing anything', function(this: Trial) {
   assert.equal(this.code, 0, this.output)

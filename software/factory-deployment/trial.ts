@@ -11,14 +11,18 @@ export const release = '1.11.0'
 export const machine = 'e2-medium'
 export const diskGB = 30
 
-export function target(env: NodeJS.ProcessEnv): Target | undefined {
+export function target(env: NodeJS.ProcessEnv): Target | { problem: string } {
   const { FACTORY_PROJECT: project, FACTORY_ZONE: zone, FACTORY_NETWORK: network, FACTORY_EXPIRES: expires } = env
-  if (!project || !/^[a-z][a-z0-9-]{4,28}[a-z0-9]$/.test(project)) return
-  if (!zone || !/^[a-z]+-[a-z]+[0-9]+-[a-z]$/.test(zone)) return
-  if (!network || network === 'default' || !/^[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(network)) return
-  if (!expires || !/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/.test(expires)) return
-  const time = Date.parse(expires)
-  if (!Number.isFinite(time) || new Date(time).toISOString() !== expires.replace('Z', '.000Z')) return
+  if (!project || !/^[a-z][a-z0-9-]{4,28}[a-z0-9]$/.test(project))
+    return { problem: 'Set FACTORY_PROJECT to the approved Project ID from Google Cloud Console, not its display name.' }
+  if (!zone || !/^[a-z]+-[a-z]+[0-9]+-[a-z]$/.test(zone))
+    return { problem: 'Set FACTORY_ZONE to an approved zone from Compute Engine > Zones, such as us-central1-a.' }
+  if (!network || network === 'default' || !/^[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(network))
+    return { problem: 'Set FACTORY_NETWORK to the dedicated non-default network from VPC networks. The subnet must have the same name.' }
+  const time = Date.parse(expires ?? '')
+  if (!expires || !/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/.test(expires) ||
+      !Number.isFinite(time) || new Date(time).toISOString() !== expires.replace('Z', '.000Z'))
+    return { problem: 'Set FACTORY_EXPIRES to the original approved UTC deletion time (YYYY-MM-DDTHH:MM:SSZ). Never extend a trial.' }
   return { project, zone, region: zone.slice(0, -2), network, expires }
 }
 

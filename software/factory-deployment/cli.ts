@@ -110,7 +110,9 @@ function firstAttempt(t: Target, deploy: boolean) {
   if (!inWindow(t, Date.now())) return blocked('Use the approved deadline 5–45 minutes ahead. Never extend a trial.')
   if (!deploy) {
     console.log('PASS: initial inventory, zone, subnet, effective network rules and time window.')
-    console.log('Not checked: spending limits, permissions to create, quota, guest startup or private access.')
+    console.log('Not checked: spending limits, egress, permissions to create, quota, guest startup or private access.')
+    console.log('NOT CHECKED: Tailscale. Before enrollment the operator must review effective access.')
+    console.log('Test owner sign-in and denial to an unauthorized device separately. See ./factory doctor --help.')
     return 0
   }
 
@@ -134,12 +136,12 @@ function main(args: string[]) {
     return 2
   }
   const t = target(process.env)
-  if (!t) return blocked('Check FACTORY_PROJECT, FACTORY_ZONE, FACTORY_NETWORK (not default) and FACTORY_EXPIRES. See ./factory --help.')
+  if ('problem' in t) return blocked(t.problem + ' See ./factory doctor --help.')
   console.log(`Target: ${t.project} / ${t.zone} / ${t.network} / ${vm}. ${machine}, ${diskGB} GB, Roam ${release}.`)
   console.log('Expected delete time: ' + t.expires + '. ' + charges)
   try {
     if (run(['config', 'get', 'project']) !== t.project)
-      return blocked('Active gcloud project differs or is unset. Confirm the approved project.')
+      return blocked('Active gcloud project differs or is unset. Confirm the approved target before setting CLOUDSDK_CORE_PROJECT to match FACTORY_PROJECT.')
     return action === 'status' ? status(t) : firstAttempt(t, action === 'deploy')
   } catch (error) {
     if (error instanceof MissingAccount) {

@@ -6,10 +6,31 @@ Feature: Direct Roam sandbox infrastructure
     When I ask for help without Bun or a target
     Then I see the commands, settings, costs and limits without any provider calls
 
+  @ac-1
+  Scenario: Discover the safety requirements from doctor before installing tools
+    When I ask doctor for help without Bun or a target
+    Then I see the commands, settings, costs and limits without any provider calls
+    And I can find the operator safeguards and private access guidance in the CLI
+
+  @ac-2 @ac-4
+  Scenario Outline: Correct the first invalid setting before contacting Google
+    Given <problem>
+    When I run "./factory doctor"
+    Then exit 3 explains "<setting>" without a write
+    And I see "<action>" and the offline help command without any provider calls
+
+    Examples:
+      | problem                       | setting         | action                     |
+      | only legacy pipeline settings | FACTORY_PROJECT | Project ID                 |
+      | an invalid zone               | FACTORY_ZONE    | Compute Engine             |
+      | a default network             | FACTORY_NETWORK | VPC networks               |
+      | a malformed deadline          | FACTORY_EXPIRES | YYYY-MM-DDTHH:MM:SSZ       |
+
   @ac-2 @ac-4
   Scenario: Check the empty sandbox first
     When I run "./factory doctor"
     Then the check passes without changing anything
+    And I see the private access checks left to the operator
 
   @ac-2 @ac-4
   Scenario Outline: Preflight blocks unsafe deployment

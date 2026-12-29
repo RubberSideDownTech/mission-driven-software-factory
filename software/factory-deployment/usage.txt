@@ -1,5 +1,6 @@
 Direct Roam sandbox trial | run from the checkout, no Pi or pipeline
   ./factory --help                offline, no credentials or Bun
+  ./factory doctor --help         same offline instructions, no cloud calls
   ./factory doctor                read-only checks for a FIRST deployment
   ./factory deploy                create one paid VM only if inventory is empty
   ./factory status                inspect live infrastructure, never repair it
@@ -10,7 +11,9 @@ Example in an authorized environment with Bun 1.4.5 and gcloud 596 on PATH:
   export FACTORY_NETWORK=private-lab
   export FACTORY_EXPIRES=2030-01-02T03:04:05Z
   ./factory doctor
+  # Only after a pass, independent safeguards and authorization:
   ./factory deploy
+  # After any attempt, even if the outcome is unknown:
   ./factory status
 
 The active gcloud project must equal FACTORY_PROJECT. Use the environment
@@ -20,11 +23,31 @@ IPv4 subnet, internet egress and explicit all-VM IPv4 ingress deny-all,
 no inbound allows except optional Google IAP SSH) and fixed UTC deletion
 time YYYY-MM-DDTHH:MM:SSZ. Use the SAME values for every command. No defaults.
 Discovery: select the sandbox in Google Cloud Console; see Project info,
-Compute Engine > Zones and VPC network > VPC networks. Use a deadline 5–45
-minutes ahead, leaving time within the one-hour grant to verify cleanup.
-Use externally restricted gcloud access. Never paste credentials into this
-workspace. No sign-in, permission grants or renewals. Read the safety and
-network requirements in software/factory-deployment/commands.md first.
+Compute Engine > Zones and VPC network > VPC networks. Before first deployment
+choose an approved deadline 5–45 minutes ahead. Never extend it.
+
+Operator safeguards before spending (doctor cannot verify all of these):
+  Use a reviewed checkout, one writer and a dedicated empty project with
+  no pending creation, project startup scripts, secrets or SSH dependencies.
+  Require external limits on resources, egress, spending and lifetime.
+  Allow only required package traffic out. Confirm independent cleanup
+  access and time for it. Limit the caller's grant to one hour or less.
+  Have the operator provide externally restricted gcloud access. Do not
+  run with credentials in a shared development environment. Keep reusable
+  credentials outside the workspace. No sign-in or renewal by the CLI.
+  Confirm the VPC denies all inbound traffic. The only optional exception
+  is SSH via Google IAP: TCP 22 from 35.235.240.0/20. Never open public SSH.
+  Run ./factory doctor again after correcting a setup problem. A preflight
+  pass is not authorization to deploy. After an attempt use status instead.
+
+Private browser access (not installed or checked by these commands):
+  Before enrollment, have the tailnet administrator review all effective
+  grants and ACLs. A narrow grant cannot cancel an existing broad allow.
+  Plan Tailscale Serve over HTTPS on TCP 443 for approved devices only.
+  Never use public Funnel. Keep Roam on loopback and require Roam sign-in.
+  Test an approved owner's access, rejection of an unauthorized device
+  and denial of private content to a connected but signed-out browser.
+  IAP is for administration. It does not establish browser access.
 
 Target: factory-roam, e2-medium, 30 GB boot disk, ephemeral external IPv4
 for egress, no VM service account. VM guest attributes enabled for SSH
