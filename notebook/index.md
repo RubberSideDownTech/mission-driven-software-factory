@@ -34,9 +34,8 @@ The dated notes preserve questions and sources from before publication. The Dece
 | Will the next agent clean up without a reminder? | [What we removed, what we kept and how to check the new instruction](entries/2026-12-23-cleanup.md) |
 | Can a fresh agent use what the last one learned? | [Four kinds of learning, where to look and what to test next](entries/2026-12-23-factory-learning.md) |
 | What should the research assistant bring to the steward? | [Second-brain research and implementation handoff](entries/2026-12-22-second-brain.md) |
-| Can an expert challenge the choices in a domain interview? | [A missing action, a mistaken premise and a question that stayed open](entries/2026-12-28-domain-interview.md) |
-| Which Pi Roam plugins should we try? | [Ultimate: question cards and the merge queue](entries/2026-12-29-ultimate.md) · [Kurowire: the grid and review verdicts](entries/2026-12-29-kurowire.md) |
 | Can we discover requirements by changing a UI during use? | [What changed over three versions](entries/2026-12-24-building-through-use.md) · [Why try Pi Roam before Rex?](entries/2026-12-23-agentic-surfaces.md) |
+| Can an expert challenge the choices in a domain interview? | [A missing action, a mistaken premise and a question that stayed open](entries/2026-12-28-domain-interview.md) |
 | Can we trust this comparison? | [What crossed a checkpoint?](entries/2026-12-19-lab-evidence.md) · [When should infrastructure change?](entries/2026-12-19-execution-and-recovery.md) |
 | Is another constraint worthwhile? | [Minimum sufficient constraints](entries/2026-12-16-minimum-sufficient-constraints.md) · [What escaped review?](entries/2026-12-19-review-effectiveness.md) · [Proposed paired comparison](experiments/compose-review-loops.md) |
 | Who or what should do a check? | [Choosing compute](entries/2026-12-14-choosing-compute.md) · [Helping the writer or the reviewer?](entries/2026-12-19-specification-effectiveness.md) |
@@ -44,7 +43,6 @@ The dated notes preserve questions and sources from before publication. The Dece
 | Which handoff should we automate? | [Trace a correction](entries/2026-12-19-reconstructing-agent-work.md) · [Challenge the timeline](entries/2026-12-17-evidence-assisted-eventstorming.md) · [When does an event warrant work?](entries/2026-12-17-event-driven-software-factory.md) |
 | Did a retry start new work? | [What survived a restart and what a request ID missed](entries/2026-12-27-roam-retries.md) |
 | Can an agent assemble a reliable handoff? | [The word counter that wasn’t a gate](entries/2026-12-27-composing-a-handoff.md) |
-| When should a conversation become a line? | [Working hypothesis](entries/2026-12-29-hybrid-factory.md) · [Proposed routing comparison](experiments/hybrid-handoff.md) |
 | What would tell us a change helped? | [Decisions, actions and feedback](entries/2026-12-18-decisions-actions-and-feedback.md) · [Knowledge worth reusing](entries/2026-12-19-assembly-line-knowledge.md) |
 
 **Next three documentation changes:** [Do reviews make instructions clearer or just longer?](entries/2026-12-20-review-and-hedging.md) Compare first drafts with the changes reviewers request.
