@@ -1,0 +1,123 @@
+import { After, Before, Given, Then, When, setWorldConstructor } from '@cucumber/cucumber'
+import assert from 'node:assert/strict'
+import { spawnSync } from 'node:child_process'
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
+
+class Trial {
+  home = mkdtempSync(join(tmpdir(), 'trial-'))
+  fault = ''
+  expires = deadline(25)
+  output = ''
+  code: number | null = null
+  previous = 0
+
+  calls(): string[][] {
+    const path = join(this.home, 'calls')
+    return existsSync(path) ? readFileSync(path, 'utf8').trim().split('\n').map(s => JSON.parse(s)) : []
+  }
+
+  writes() {
+    return this.calls().filter(args => !['get', 'list', 'describe', 'get-effective-firewalls'].some(op => args.includes(op)))
+  }
+
+  run(command: string, fresh = false, bare = false) {
+    this.previous = this.writes().length
+    const cwd = join(this.home, fresh ? 'second' : 'first')
+    const component = 'software/factory-deployment'
+    mkdirSync(join(cwd, component), { recursive: true })
+    const root = resolve(import.meta.dirname, '../../..')
+    copyFileSync(join(root, 'factory'), join(cwd, 'factory'))
+    for (const file of ['cli.ts', 'trial.ts', 'usage.txt', 'startup.sh'])
+      copyFileSync(join(root, component, file), join(cwd, component, file))
+    const env: NodeJS.ProcessEnv = {
+      HOME: this.home, PATH: bare ? this.home : this.home + ':' + process.env.PATH,
+      FACTORY_PIPELINE_SOCKET: '/not-a-pipeline', FACTORY_REQUEST_ID: 'old-17', FAULT: this.fault
+    }
+    if (!bare && this.fault !== 'only legacy pipeline settings') Object.assign(env, {
+      FACTORY_PROJECT: 'synthetic-lab', FACTORY_ZONE: 'us-central1-a',
+      FACTORY_NETWORK: 'private-lab', FACTORY_EXPIRES: this.expires
+    })
+    const result = spawnSync('./factory', command.split(' '), { cwd, env, encoding: 'utf8', timeout: 10000 })
+    this.code = result.status
+    this.output = result.stdout + result.stderr
+    assert.doesNotMatch(this.output, /PRIVATE PROVIDER DETAIL/)
+    if (command === 'status') assert.equal(this.writes().length, this.previous)
+  }
+}
+
+function deadline(minutes: number) {
+  return new Date(Date.now() + minutes * 60_000).toISOString().split('.')[0] + 'Z'
+}
+
+setWorldConstructor(Trial)
+Before(function(this: Trial) {
+  const bin = join(this.home, 'gcloud')
+  writeFileSync(bin, '#!/bin/sh\nexec bun --no-env-file --no-install "$HOME/provider.ts" "$@"\n', { mode: 0o700 })
+  symlinkSync(join(import.meta.dirname, 'provider.ts'), join(this.home, 'provider.ts'))
+})
+After(function(this: Trial) { rmSync(this.home, { recursive: true, force: true }) })
+
+Given('an acknowledged matching creation', function(this: Trial) {
+  this.run('deploy')
+  assert.equal(this.code, 0, this.output)
+})
+Given('the trial has expired', function(this: Trial) { this.expires = deadline(-10) })
+Given(/^(only legacy .*|conflicting projects|a .*|an (?!acknowledged).*|no explicit ingress denial|omitted effective rules|public SSH|unreadable network policies|partial inventory|no active account|access denied|the VM has stopped|stop instead of delete|another network interface|effective public SSH|denied inspection|empty inventory)$/, function(this: Trial, fault: string) {
+  this.fault = fault
+  if (fault === 'a deadline two hours away') this.expires = deadline(120)
+})
+When('I ask for help without Bun or a target', function(this: Trial) { this.run('--help', false, true) })
+When(/^I run "\.\/factory (.+)"( from a fresh checkout)?$/, function(this: Trial, args: string, fresh: string) {
+  this.run(args, !!fresh)
+})
+Then('I see the commands, settings, costs and limits without any provider calls', function(this: Trial) {
+  assert.equal(this.code, 0)
+  for (const term of ['doctor', 'deploy', 'status', 'PROJECT', 'CLOUDSDK_CORE_PROJECT="$FACTORY_PROJECT"', 'ZONE', 'NETWORK', 'EXPIRES', 'paid', 'Exit 3', 'NOT verified'])
+    assert.ok(this.output.includes(term))
+  assert.equal(this.calls().length, 0)
+})
+Then('the check passes without changing anything', function(this: Trial) {
+  assert.equal(this.code, 0, this.output)
+  assert.match(this.output, /PASS: initial inventory/)
+  assert.equal(this.writes().length, 0)
+})
+Then('exit {int} explains {string} without a write', function(this: Trial, code: number, reason: string) {
+  assert.equal(this.code, code, this.output)
+  assert.ok(this.output.includes(reason), this.output)
+  assert.equal(this.writes().length, this.previous)
+})
+Then('the one create requests a bounded VM and a loopback Roam installation', function(this: Trial) {
+  assert.equal(this.writes().length, 1, this.output)
+  const [args] = this.writes()
+  assert.deepEqual(args.slice(0, 4), ['compute', 'instances', 'create', 'factory-roam'])
+  for (const option of ['--project=synthetic-lab', '--zone=us-central1-a', '--subnet=private-lab',
+    '--no-service-account', '--no-scopes', '--machine-type=e2-medium', '--boot-disk-size=30GB',
+    '--metadata=block-project-ssh-keys=TRUE', '--labels=factory=roam-trial',
+    '--boot-disk-auto-delete', '--instance-termination-action=DELETE', '--termination-time=' + this.expires])
+    assert.ok(args.includes(option), option)
+  assert.ok(!args.some(a => a.includes('accelerator')))
+  const script = readFileSync(join(this.home, 'observed'), 'utf8')
+  for (const term of ['@earendil-works/pi-roam@1.11.0', 'User=factory-roam', 'StateDirectory=factory-roam',
+    'server --dir /var/lib/factory-roam/store --port 8799', 'systemctl enable --now factory-roam.service'])
+    assert.ok(script.includes(term))
+})
+Then('I see matching infrastructure, costs unknown and access unverified', function(this: Trial) {
+  assert.equal(this.code, 0, this.output)
+  assert.match(this.output, /MATCH: running VM/)
+  assert.match(this.output, /Costs unknown/)
+  assert.match(this.output, /NOT VERIFIED: Roam startup or private access/)
+})
+Then('the observed inventory is {string}', function(this: Trial, expected: string) {
+  assert.ok(this.output.includes(expected), this.output)
+})
+Then('only one create was ever sent', function(this: Trial) {
+  assert.equal(this.writes().length, 1)
+  assert.equal(this.writes()[0][2], 'create')
+})
+Then('the outcome is uncertain and I am told to check status, not resubmit', function(this: Trial) {
+  assert.equal(this.code, 1)
+  assert.match(this.output, /unknown.*Do not resubmit.*factory status/)
+  assert.equal(this.writes().length, 1)
+})
