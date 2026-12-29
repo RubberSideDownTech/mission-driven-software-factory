@@ -23,6 +23,3 @@ enabled = false
 
 [run.agent]
 fabro_tools = false
-
-[run.artifacts]
-include = ["scb-result.json"]

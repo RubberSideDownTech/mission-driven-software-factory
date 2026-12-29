@@ -1,7 +1,9 @@
 const assert = require("node:assert/strict");
-const { appendFileSync, readFileSync } = require("node:fs");
+const { execFileSync } = require("node:child_process");
+const { appendFileSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } = require("node:fs");
+const { tmpdir } = require("node:os");
 const { join } = require("node:path");
-const { Given, Then } = require("@cucumber/cucumber");
+const { After, Given, When, Then } = require("@cucumber/cucumber");
 
 Given("the controlled workers encounter {string}", function (condition) {
   this.ac3Env.SCB_FABRO_DISPOSE = "1";
@@ -73,4 +75,76 @@ Then("the controller retains the attempt but selects no verdict because of {stri
   };
   assert.match(this.ac6Result.stderr, failure[condition]);
   if (condition === "installation failed") assert.equal(read("checkpoint_1/grader/startup.log"), condition);
+});
+
+Given("a controlled evaluator that stalls during {string} after writing its guard audit and test report", function (stage) {
+  this.deadlineRoot = mkdtempSync(join(tmpdir(), "scb-grading-stop-"));
+  writeFileSync(join(this.deadlineRoot, "evaluation.ts"), `
+    import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+    import { retainEvaluation } from ${JSON.stringify(join(__dirname, "../cli/evaluate.ts"))};
+    const work = mkdtempSync("scb-evaluate-");
+    const audit = work + "/uv-guard.jsonl";
+    const native = work + "/eval";
+    mkdirSync("grade");
+    mkdirSync(native + "/evaluation", { recursive: true });
+    writeFileSync(audit, "launch records");
+    writeFileSync(native + "/evaluation/report.json", "observed tests");
+    const stall = () => Bun.sleepSync(10000);
+    if (${stage === "native evaluation"}) stall();
+    writeFileSync(native + "/evaluation.json", "unverified verdict");
+    if (${stage === "environment verification"}) retainEvaluation(native, "grade", { audit, verify: stall });
+    if (${stage === "incomplete audit copy"}) {
+      writeFileSync("grade/uv-guard.jsonl", "launch");
+      stall();
+    }
+    if (${stage === "incomplete rejected copy" || stage === "incomplete verified copy"}) {
+      const destination = ${stage === "incomplete rejected copy"} ? "grade/diagnostics" : "grade";
+      mkdirSync(destination, { recursive: true });
+      writeFileSync("grade/uv-guard.jsonl", "launch records");
+      writeFileSync(destination + "/report.json", "observed tests");
+      writeFileSync(destination + "/evaluation.json", "unverified");
+      stall();
+    }
+    try {
+      retainEvaluation(native, "grade", { audit, verify() { throw new Error("rejected"); } });
+    } catch {
+      stall();
+    }
+  `);
+});
+
+When("the grading supervisor enforces the deadline and the analyst receives the incomplete package", function () {
+  execFileSync("bun", ["-e", `
+    import assert from "node:assert/strict";
+    import { mkdirSync, writeFileSync } from "node:fs";
+    import { runEvaluation } from "./worker.ts";
+    import { collectResult, restoreGrade, writeGrade } from "./result.ts";
+    const root = process.argv.at(-1);
+    const result = await runEvaluation(1, [process.execPath, "evaluation.ts"], root, { TMPDIR: root });
+    assert.equal(result.deadlineFired, true);
+    writeFileSync(root + "/grade/worker-time.json", JSON.stringify(result));
+    writeGrade(root, root + "/grade", "incomplete");
+    const data = collectResult(root, () => {});
+    mkdirSync(root + "/received");
+    assert.throws(() => restoreGrade(data, root + "/received"), /evaluation and scoring deadline/);
+  `, this.deadlineRoot], { cwd: __dirname, timeout: 4000, env: { PATH: process.env.PATH, HOME: this.deadlineRoot } });
+});
+
+Then("the audit and test report survive as diagnostics without a selected verdict", function () {
+  const output = join(this.deadlineRoot, "received");
+  for (const path of ["evaluation.json", "report.json", "incomplete/evaluation.json", "incomplete/report.json"]) {
+    assert.equal(existsSync(join(output, path)), false);
+  }
+  assert.equal(readFileSync(join(output, "incomplete/uv-guard.jsonl"), "utf8"), "launch records");
+  assert.equal(readFileSync(join(output, "incomplete/diagnostics/report.json"), "utf8"), "observed tests");
+});
+
+Then("the diagnostic native verdict is {string}", function (state) {
+  const file = join(this.deadlineRoot, "received/incomplete/diagnostics/evaluation.json");
+  if (state === "retained") assert.equal(readFileSync(file, "utf8"), "unverified verdict");
+  else assert.equal(existsSync(file), false);
+});
+
+After("@lab-ac-13", function () {
+  if (this.deadlineRoot) rmSync(this.deadlineRoot, { recursive: true, force: true });
 });

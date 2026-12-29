@@ -176,3 +176,16 @@ Then("neither run index was read", function () {
     assert.equal(after.ctimeMs, before.ctimeMs, `Help changed ${before.path}`);
   }
 });
+
+Then("run help distinguishes optional targets from hard limits and separate resource controls \\(SCB limits AC-1\\)", function () {
+  const help = this.result.stdout.replace(/\s+/g, " ");
+  assert.match(help, /positive whole decimal seconds/);
+  assert.match(help, /Optional elapsed-time targets \(unset; 1–2000000\): SCB_RUN_TARGET_SECONDS, SCB_IMPLEMENTATION_TARGET_SECONDS, SCB_GRADING_TARGET_SECONDS/);
+  assert.match(help, /Missing a target never stops or shortens work or changes a grade/);
+  assert.match(help, /SCB_DOER_LIMIT_SECONDS doer node per checkpoint \(300; 1–86400\)/);
+  assert.match(help, /SCB_GRADE_LIMIT_SECONDS evaluation and scoring together \(420; 1–86400\)/);
+  assert.match(help, /SCB_DOER_OVERHEAD_SECONDS launcher allowance \(900; 900–3600\)/);
+  assert.match(help, /SCB_GRADE_OVERHEAD_SECONDS grader allowance \(600; 600–3600\)/);
+  assert.match(help, /SCB_RUN_LIMIT_SECONDS whole problem \(86400; 1–2000000\)/);
+  assert.match(help, /No setting grants authorization.*provider lifetime.*cleanup access/);
+});

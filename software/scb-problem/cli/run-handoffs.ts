@@ -1,10 +1,11 @@
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
-  accessSync, constants, lstatSync, mkdirSync, readFileSync, readlinkSync, realpathSync, statSync, writeFileSync,
+  accessSync, constants, lstatSync, mkdirSync, readFileSync, readlinkSync, realpathSync, renameSync, statSync, writeFileSync,
 } from "node:fs";
 import { dirname, isAbsolute, join } from "node:path";
 import { isWithin } from "../../scb-analysis/paths.ts";
+import { allowedMs } from "./experiment-time.ts";
 import { fixtureDeadlineMs, runLauncher, type LauncherDeadline } from "./launcher-limits.ts";
 import { copySource, sourceDigest } from "./source-tree.ts";
 
@@ -62,6 +63,12 @@ export function isCompletedFixtureEvaluation(value: unknown, target: Target): bo
 
 export function writeJson(path: string, value: unknown, flag: "w" | "wx" = "wx"): void {
   writeFileSync(path, `${JSON.stringify(value, null, 2)}\n`, { flag, mode: 0o600 });
+}
+
+export function replaceJson(path: string, value: unknown): void {
+  const pending = path + ".pending";
+  writeJson(pending, value);
+  renameSync(pending, path);
 }
 
 function readJson(path: string): unknown {
@@ -162,7 +169,7 @@ function containedDirectory(root: string, path: string): string {
 export async function launchTask(
   launcher: Executable, directory: string, attemptId: string, task: string,
   assets: readonly { path: string; mode: number; bytes: Buffer }[], startingSource: string | null,
-  timeoutMs: number,
+  dispatch: () => { controllerMs: number; seconds?: number; deadline: number },
 ): Promise<TaskResult> {
   const request: TaskRequest = {
     version: 1, attemptId, requirements: "input/task.md", assets: "input/assets/", startingFiles: "input/source/",
@@ -183,7 +190,9 @@ export async function launchTask(
   writeFileSync(join(directory, request.requirements), task, { flag: "wx", mode: 0o600 });
   writeJson(join(directory, "request.json"), request);
   verifyExecutable(launcher, "Launcher");
-  const observation = await runLauncher(launcher.path, directory, timeoutMs);
+  const { controllerMs, seconds, deadline } = dispatch();
+  const timeoutMs = allowedMs(deadline, controllerMs);
+  const observation = await runLauncher(launcher.path, directory, timeoutMs, seconds);
   if (observation.kind === "deadline") throw new LauncherDeadlineError(timeoutMs, observation);
   verifyExecutable(launcher, "Launcher");
   const { exit } = observation;

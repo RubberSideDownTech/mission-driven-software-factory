@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { guardReceipt, isMissingOptionalRequirements, readGuardReceipt } from "./uv-setup-policy.ts";
+import { guardReceipt, isExistingProject, isMissingOptionalRequirements, readGuardReceipt } from "./uv-setup-policy.ts";
 
 const addRequirements = ["add", "-r", "requirements.txt"];
 const missing = "error: File not found: `requirements.txt`\n";
@@ -88,5 +88,35 @@ test("AC-2: both copies must lack the requirements entry, including dangling lin
     const requirements = join(project, "requirements.txt");
     symlinkSync("absent", requirements);
     expect(permits(snapshot, project)).toBe(false);
+  });
+});
+
+test("AC-2: only a confirmed init no-op for the same project can explain exit 2", () => {
+  withCopies((snapshot, project) => {
+    const diagnostic = `error: Project is already initialized in \`${project}\` (\`pyproject.toml\` file exists)\n`;
+    const accepts = (args = ["init"], message = diagnostic, receipt = checkedExitTwo) =>
+      isExistingProject(args, receipt, Buffer.from(message), snapshot, project);
+    const original = join(snapshot, "pyproject.toml");
+    const copy = join(project, "pyproject.toml");
+    const metadata = '[project]\nname = "example"\nversion = "1.0"\n';
+    expect(accepts()).toBe(false);
+    writeFileSync(copy, metadata);
+    expect(accepts()).toBe(false);
+    writeFileSync(original, metadata);
+    expect(accepts()).toBe(true);
+    for (const args of [addRequirements, ["init", "--bare"], ["run"], []]) expect(accepts(args)).toBe(false);
+    for (const message of [diagnostic.replace(project, snapshot), missing, diagnostic + "error: offline\n", ""]) {
+      expect(accepts(["init"], message)).toBe(false);
+    }
+    for (const receipt of [null, readGuardReceipt(guardReceipt(1), 1), readGuardReceipt(guardReceipt(2), 1),
+      readGuardReceipt(Buffer.concat([guardReceipt(2), Buffer.from("unexpected")]), 2)]) {
+      expect(accepts(["init"], diagnostic, receipt)).toBe(false);
+    }
+    writeFileSync(copy, metadata + "# changed\n");
+    expect(accepts()).toBe(false);
+    rmSync(copy);
+    expect(accepts()).toBe(false);
+    symlinkSync(original, copy);
+    expect(accepts()).toBe(false);
   });
 });
