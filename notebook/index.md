@@ -35,7 +35,7 @@ The dated notes preserve questions and sources from before publication. The Dece
 | Can we recover work after deleting a worker? | [Trial plan](experiments/roam-daytona-v2.md) · [Restored edit, regional placement and cost](entries/2026-12-24-roam-worker-recovery.md) |
 | Will the next agent clean up without a reminder? | [What we removed, what we kept and how to check the new instruction](entries/2026-12-23-cleanup.md) |
 | Can a fresh agent use what the last one learned? | [Four kinds of learning, where to look and what to test next](entries/2026-12-23-factory-learning.md) |
-| What should the research assistant bring to the steward? | [Second-brain research and implementation handoff](entries/2026-12-22-second-brain.md) |
+| What should the research assistant bring to the steward? | [Second-brain research and implementation handoff](entries/2026-12-22-second-brain.md) · [When an experiment points to a different obstacle](entries/2026-12-29-mission-research-assistant.md) |
 | Can we discover requirements by changing a UI during use? | [What changed over three versions](entries/2026-12-24-building-through-use.md) · [Why try Pi Roam before Rex?](entries/2026-12-23-agentic-surfaces.md) |
 | Can an expert challenge the choices in a domain interview? | [A missing action, a mistaken premise and a question that stayed open](entries/2026-12-28-domain-interview.md) |
 | Can we trust this comparison? | [What crossed a checkpoint?](entries/2026-12-19-lab-evidence.md) · [When should infrastructure change?](entries/2026-12-19-execution-and-recovery.md) |
