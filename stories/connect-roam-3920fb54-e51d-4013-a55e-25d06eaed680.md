@@ -2,7 +2,7 @@
 Status: Proposed
 Epic: Private Roam trial
 Order: 2
-Source: On 29 December 2026 the operator named the private access step `./factory connect` in the sequence prepare, deploy, connect and check status. The first trial uses Tailscale with interactive approval.
+Source: On 29 December 2026 the operator named the private access step `./factory connect` in the sequence prepare, deploy, connect and check status. For the first trial, the operator chose network selection during interactive Tailscale sign-in.
 
 ## Outcome
 As the operator, I want to open the same private Roam installation from my laptop and phone, so I can leave the laptop behind without provisioning a second controller. Observe whether I can finish an interrupted sign-in using the CLI guidance alone and count the interventions I need.
@@ -11,12 +11,12 @@ As the operator, I want to open the same private Roam installation from my lapto
 <a id="ac-1"></a>
 
 ### AC-1 — Find the next step
-- [ ] **When** I run `./factory connect --help` offline from the checkout without Bun or credentials, **then** it exits successfully without contacting a service or changing anything. It explains that `./factory connect` establishes private browser access to an existing controller, not a session to keep running. It shows `./factory connect` with the original `FACTORY_PROJECT`, matching `CLOUDSDK_CORE_PROJECT`, `FACTORY_ZONE`, `FACTORY_NETWORK` and `FACTORY_EXPIRES` in the environment. It explains how to confirm the approved VM and intended private network, distinguishing the GCP network from the Tailscale tailnet. It explains required access, human approvals, cleanup and how to interpret the result. From `./factory doctor --help` I can follow the sequence: prepare with `./factory doctor`, deploy with `./factory deploy`, establish access with `./factory connect` and check infrastructure with `./factory status`. Preparation covers device approval, restricted grants, MagicDNS, HTTPS and separate Roam sign-in.
+- [ ] **When** I run `./factory connect --help` offline from the checkout without Bun or credentials, **then** it exits successfully without contacting a service or changing anything. It explains that `./factory connect` establishes private browser access to an existing controller, not a session to keep running. It shows `./factory connect` with the original `FACTORY_PROJECT`, matching `CLOUDSDK_CORE_PROJECT`, `FACTORY_ZONE`, `FACTORY_NETWORK` and `FACTORY_EXPIRES` in the environment. It explains how to confirm the numeric instance ID supplied by deployment and select the tailnet at sign-in. It distinguishes that choice from the GCP network. It explains required access, human approvals, cleanup and how to interpret the result. From `./factory doctor --help` I can follow the sequence: prepare with `./factory doctor`, deploy with `./factory deploy`, establish access with `./factory connect` and check infrastructure with `./factory status`. Preparation covers device approval, restricted grants, MagicDNS, HTTPS and separate Roam sign-in.
 
 <a id="ac-2"></a>
 
 ### AC-2 — Keep provisioning separate
-- [ ] **When** I run `./factory deploy`, **then** provisioning can finish without a Tailscale account, a browser or an enrollment prompt. It neither joins a tailnet nor publishes Roam. Neither `./factory doctor` nor `./factory status` starts or resumes enrollment.
+- [ ] **When** I run `./factory deploy`, **then** provisioning can finish without a Tailscale account, a browser or an enrollment prompt. A successful deployment shows the original numeric instance ID from the creation response for me to retain privately. A missing or uncertain identity is not a successful handoff. A later inventory match cannot supply the original ID. Deployment neither joins a tailnet nor publishes Roam. Neither `./factory doctor` nor `./factory status` starts or resumes enrollment.
 
 <a id="ac-3"></a>
 
@@ -26,9 +26,9 @@ As the operator, I want to open the same private Roam installation from my lapto
 <a id="ac-4"></a>
 
 ### AC-4 — Authorize one controller
-- [ ] **Given** an eligible [deployed VM](roam-sandbox-34b1479c-749a-4c3a-85cd-d14bb7d7b65d.md#ac-3) and the operator's restricted tailnet, **when** I run `./factory connect`, **then** it installs Tailscale if needed on that VM and guides me through browser authorization and device approval. I can verify the target and neutral machine name before approving. Before serving anything it verifies membership in the intended tailnet and that `tag:factory-controller` is the only tag. Membership alone is not evidence of my choice. An unexpected existing membership stops the command without changing it. Pending, refused, conflicting or unknown approval cannot publish Roam or report success. My personal devices stay untagged.
+- [ ] **Given** an eligible [deployed VM](roam-sandbox-34b1479c-749a-4c3a-85cd-d14bb7d7b65d.md#ac-3) and the operator's restricted tailnet, **when** I run `./factory connect`, **then** it installs Tailscale if needed on that VM and guides me through browser authorization and device approval. I choose or confirm the destination during Tailscale sign-in without separately supplying a tailnet ID or DNS name. I can verify the controller and its neutral machine name before approving. Before serving anything, the command verifies that this controller belongs to the network I authorized, is approved and has only `tag:factory-controller`. It also requires confirmation of the effective access rules in [AC-7](#ac-7) before serving, not just a matching tag. It does not adopt an unrelated existing membership or change it. Pending, refused, conflicting or unverifiable authorization stops setup without publishing Roam or claiming success. My personal devices stay untagged.
 
-Open for the operator: if I select the network during Tailscale sign-in, is that my authorization for the destination, or must I specify the expected network independently before the controller can join? Checking a DNS name after joining can prevent serving Roam on the wrong network, not the join itself.
+The choice at sign-in authorizes the join. If I pick the wrong network, the device may already have joined it. If I report a mistake or the membership conflicts with my authorization, I need to see how to remove that device before retrying.
 
 <a id="ac-5"></a>
 
@@ -53,7 +53,7 @@ Open for the operator: if I select the network during Tailscale sign-in, is that
 <a id="ac-9"></a>
 
 ### AC-9 — Distinguish setup from proof
-- [ ] **When** `./factory connect` completes, fails or times out, **then** I can tell which checks passed, what failed or remains unverified and what to do next. A VM match, connected device, configured proxy or HTTP 200 alone never establishes owner sign-in or exclusion. The command returns zero only for a verified matching device, private Serve configuration and responding Roam at the intended hostname. It lists any outstanding browser and denial checks separately. A blocked or incomplete setup returns nonzero.
+- [ ] **When** `./factory connect` completes, fails or times out, **then** I can tell which checks passed, what failed or remains unverified and what to do next. A VM match, connected device, configured proxy or HTTP 200 alone never establishes owner sign-in or exclusion. The command returns zero only for a verified matching device, private Serve configuration and responding Roam at the intended hostname. It lists outstanding browser and denial checks separately from setup. Pending authorization or unfinished configuration returns nonzero. Setup success does not require completing the separate browser tests.
 
 <a id="ac-10"></a>
 
