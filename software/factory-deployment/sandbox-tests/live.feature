@@ -12,6 +12,13 @@ Feature: Read the real sandbox independently of deployment
     Then status matches the infrastructure but does not claim Roam is ready
     And Google still reports the same VM, disk and automatic deletion
 
+  @ac-3 @guest
+  Scenario: Check the actual Roam service before private enrollment
+    Given the running trial has an authorized private inspection route
+    When I inspect the enabled service on that same VM as the Roam account
+    Then Roam 1.11.0 runs without root or workers and responds with HTTP 200 only on loopback
+    And Google still reports the same VM, disk and automatic deletion
+
   @ac-6 @expired
   Scenario: Reconcile the empty project after the trial deadline
     Given the original deadline has passed and Google reports no VMs or disks

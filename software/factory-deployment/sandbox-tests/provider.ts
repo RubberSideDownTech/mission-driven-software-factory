@@ -54,7 +54,8 @@ function provider() {
             subnetwork: fault === 'a different VM subnet' ? selfLink + '-other' : selfLink }],
         metadata: { items: [
           { key: 'startup-script', value: fault === 'a changed startup script' ? 'other' : readFileSync(state, 'utf8') },
-          { key: 'block-project-ssh-keys', value: 'TRUE' }
+          { key: 'block-project-ssh-keys', value: 'TRUE' },
+          { key: 'enable-guest-attributes', value: fault === 'a disabled guest attribute setting' ? 'FALSE' : 'TRUE' }
         ] }
       }]
     case 'compute disks list':

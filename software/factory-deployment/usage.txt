@@ -27,7 +27,8 @@ workspace. No sign-in, permission grants or renewals. Read the safety and
 network requirements in software/factory-deployment/commands.md first.
 
 Target: factory-roam, e2-medium, 30 GB boot disk, ephemeral external IPv4
-for egress, no VM service account. Roam 1.11.0 on loopback. Private access
+for egress, no VM service account. VM guest attributes enabled for SSH
+host key discovery; no SSH login granted. Roam 1.11.0 on loopback. Private access
 and service readiness are NOT verified. Costs unknown; alerts are not caps.
 Auto-delete at the deadline is not guaranteed cleanup. Check status again
 afterwards, including for stopped VMs and retained disks. Check billing separately.

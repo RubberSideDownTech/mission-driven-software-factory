@@ -7,7 +7,7 @@ if test -e /etc/systemd/system/factory-roam.service; then
 fi
 export DEBIAN_FRONTEND=noninteractive
 apt-get update
-apt-get install -y --no-install-recommends ca-certificates curl xz-utils
+apt-get install -y --no-install-recommends ca-certificates curl iproute2 xz-utils
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 curl --fail --silent --show-error --max-time 180 -o "$tmp/node.tar.xz" https://nodejs.org/dist/v26.15.1/node-v26.15.1-linux-x64.tar.xz

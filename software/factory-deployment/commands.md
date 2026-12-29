@@ -46,7 +46,18 @@ installs Roam 1.11.0 without npm lifecycle scripts and starts a non-root
 systemd service. The image family and transitive packages are not immutable.
 The state directory lives on the boot disk across restarts, **not deletion**.
 Service output is suppressed to avoid logging sign-in links. Tailscale,
-owner enrollment, application checks and upgrade are not part of this slice.
+owner enrollment and upgrade are outside this slice. The optional guest
+test below is separate from deployment.
+
+Deployment enables [guest attributes](https://docs.cloud.google.com/compute/docs/metadata/manage-guest-attributes)
+on this VM so the Google guest agent can publish its SSH host keys at
+first boot. Read the host keys through the authenticated provider API
+(`compute.instances.getGuestAttributes`, query path `hostkeys/`), not
+by accepting a key presented over an unverified connection. Any process
+in the VM can write guest attributes. They do not attest to guest integrity.
+Never store secrets there. Deployment does not grant a login, open a port
+or change project metadata. An older trial without this setting will
+report startup drift; do not recreate it to clear the warning.
 
 Status checks the infrastructure and startup configuration only. A match is
 not a service health check. Check private browser access and denial of
@@ -70,7 +81,7 @@ From `software/factory-deployment/`:
 ```sh
 bun check --no-script
 bash -n startup.sh
-node ../node_modules/@cucumber/cucumber/bin/cucumber-js --import tests/steps.ts tests/sandbox.feature
+node ../node_modules/@cucumber/cucumber/bin/cucumber-js --import sandbox-tests/steps.ts sandbox-tests/sandbox.feature
 ```
 
 The scenarios run the real commands in temporary checkouts against an
@@ -84,24 +95,43 @@ Use a clean copy of the deployed candidate with the same project, zone,
 network and **original** FACTORY_EXPIRES. Keep the active project matched.
 Use externally bounded read access to the isolated project and a real
 gcloud on PATH. From the same component directory as above, select one
-phase explicitly. Neither command creates, changes or deletes resources.
+phase explicitly. The checks do not provision, restart or delete resources.
 
 While the one trial VM is running, leave several minutes before expiry:
 
 ```sh
-FACTORY_LIVE_CHECK=running node ../node_modules/@cucumber/cucumber/bin/cucumber-js --import tests/live.ts --tags @running tests/live.feature
+FACTORY_LIVE_CHECK=running node ../node_modules/@cucumber/cucumber/bin/cucumber-js --import sandbox-tests/live.ts --tags @running sandbox-tests/live.feature
 ```
 
 The scenario changes the expected time for one status invocation only.
 It reads Google inventory before and after, including resource IDs and the
 actual schedule. A mismatch is expected only for the altered input.
 
+Before enrollment, once startup has had time to finish, check the guest
+separately. Require an operator-approved private SSH route to this exact
+VM, such as Google IAP. Set FACTORY_SSH_CONFIG to an absolute path outside
+the checkout to a trusted OpenSSH configuration with alias `factory-roam`.
+Pin the host key independently and require noninteractive access as a user
+allowed to run the inspection as `factory-roam` with sudo. Do not enable
+public SSH or put credentials in the checkout, command line or metadata.
+Review the configuration and both shell scripts before running them.
+
+```sh
+FACTORY_LIVE_CHECK=guest node ../node_modules/@cucumber/cucumber/bin/cucumber-js --import sandbox-tests/live.ts --tags @guest sandbox-tests/live.feature
+```
+
+The probe checks the guest's instance ID against provider inventory,
+the enabled, active unit's main PID against the running Roam version and
+worker count, and ownership of the loopback listener and its HTTP response.
+It discards response bodies. A pass does not establish sign-in, access
+through Tailscale or persistence across a reboot.
+
 After the original deadline and time for provider cleanup:
 
 ```sh
-FACTORY_LIVE_CHECK=expired node ../node_modules/@cucumber/cucumber/bin/cucumber-js --import tests/live.ts --tags @expired tests/live.feature
+FACTORY_LIVE_CHECK=expired node ../node_modules/@cucumber/cucumber/bin/cucumber-js --import sandbox-tests/live.ts --tags @expired sandbox-tests/live.feature
 ```
 
 If the inventory is incomplete or not empty, inspect the project immediately.
 Do not repeat deploy. Empty inventory alone cannot establish what removed
-the resources or settle the bill. Neither phase tests installation or login.
+the resources or settle the bill. The expiry check needs no SSH access.

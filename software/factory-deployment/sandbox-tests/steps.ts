@@ -94,7 +94,7 @@ Then('the one create requests a bounded VM and a loopback Roam installation', fu
   assert.deepEqual(args.slice(0, 4), ['compute', 'instances', 'create', 'factory-roam'])
   for (const option of ['--project=synthetic-lab', '--zone=us-central1-a', '--subnet=private-lab',
     '--no-service-account', '--no-scopes', '--machine-type=e2-medium', '--boot-disk-size=30GB',
-    '--metadata=block-project-ssh-keys=TRUE', '--labels=factory=roam-trial',
+    '--metadata=block-project-ssh-keys=TRUE,enable-guest-attributes=TRUE', '--labels=factory=roam-trial',
     '--boot-disk-auto-delete', '--instance-termination-action=DELETE', '--termination-time=' + this.expires])
     assert.ok(args.includes(option), option)
   assert.ok(!args.some(a => a.includes('accelerator')))

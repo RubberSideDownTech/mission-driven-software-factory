@@ -90,6 +90,7 @@ Feature: Direct Roam sandbox infrastructure
       | a later deletion deadline     | 3    | deletion deadline     |
       | stop instead of delete        | 3    | deletion deadline     |
       | a changed startup script      | 3    | startup configuration |
+      | a disabled guest attribute setting | 3 | startup configuration |
       | another network interface     | 3    | network               |
       | omitted effective rules       | 1    | incomplete            |
       | effective public SSH          | 3    | firewall              |

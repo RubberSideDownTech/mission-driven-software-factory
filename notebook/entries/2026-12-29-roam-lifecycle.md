@@ -6,7 +6,7 @@ We were testing [the direct CLI’s inventory and deadline checks](../../stories
 
 ## Could the test catch a wrong answer?
 
-We expected status to compare the requested deadline with the provider’s schedule. While the VM was running, we tried the original expectation, a time one minute earlier and the original again. We changed only the input to the read-only command. The manual check and then the [running scenario](../../software/factory-deployment/tests/live.feature) gave match, deadline mismatch, match. The scenario also compared the VM and disk IDs and actual deletion settings before and after. All eight steps passed.
+We expected status to compare the requested deadline with the provider’s schedule. While the VM was running, we tried the original expectation, a time one minute earlier and the original again. We changed only the input to the read-only command. The manual check and then the [running scenario](../../software/factory-deployment/sandbox-tests/live.feature) gave match, deadline mismatch, match. The scenario also compared the VM and disk IDs and actual deletion settings before and after. All eight steps passed.
 
 ## What happened at expiry?
 
@@ -19,3 +19,13 @@ A fresh status check started one minute after the deadline found zero VMs and ze
 Keep the [two live checks](../../software/factory-deployment/commands.md#check-an-authorized-trial-against-google-cloud-read-only) separate from the 43 scenarios using a substitute. The live checks read an existing authorized trial; they do not provision a new one. Inspect surviving resources rather than assuming every delay will resolve. Check final charges separately.
 
 The private December 29 trial record retains the direct CLI candidate (Git tree `1fc8d3b7`), status observations and results for the live scenarios added in tree `ce5c1e6c`. The runtime and startup script stayed fixed. The next useful observation is inside the guest: did the pinned Roam process actually start as a non-root user, listen only on loopback and retain synthetic state across a restart? We had no private inspection path in this run. A matching VM cannot answer those questions.
+
+## December 29 follow-up: can we tell which process answered?
+
+Before ordering another VM we exercised the [process check](../../software/factory-deployment/sandbox-tests/inspect-roam.sh) against a local Linux installation of Roam 1.11.0. The CLI's general help mentions JSON, but `status --json` gave usage text instead of a status document. We used the ordinary status fields and compared them with the process and socket reported by Linux.
+
+We started the pinned release twice, stopping it between runs, with a temporary home, one shared disposable store, a dynamically assigned loopback port and no workers. On each run the probe accepted the actual non-root PID, version, listener and HTTP 200 response. Substituting the shell's PID while leaving the server running failed the check both times. An HTTP response alone would not have caught that mistake. The private December 29 local probe record retains the launch and comparison.
+
+Review exposed a different false pass: filtering the socket list by the expected port hid listeners on other ports. We simulated a second wildcard listener on another port for the same PID in the socket listing, without opening a network port. The first probe passed. We changed the check to inspect every listening TCP socket for that PID as well as all binds on the expected port. Across two more real local starts the revised probe passed the ordinary case and rejected both the wrong PID and the simulated extra listener.
+
+This was not a VM restart or a check that application state survived. The [guest scenario](../../software/factory-deployment/sandbox-tests/live.feature) also needs a private connection, the provider's instance ID and the enabled systemd unit's main PID. It has not run on the guest yet. The next deployment changes the startup package list and enables VM guest attributes for SSH host key discovery, so the earlier cloud result cannot stand in for a new run.

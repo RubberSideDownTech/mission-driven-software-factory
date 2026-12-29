@@ -34,7 +34,7 @@ export function createArgs(t: Target, startup: string) {
     '--image-project=debian-cloud', '--image-family=debian-12', '--boot-disk-type=pd-balanced',
     '--boot-disk-size=' + diskGB + 'GB', '--boot-disk-auto-delete',
     '--instance-termination-action=DELETE', '--termination-time=' + t.expires,
-    '--labels=factory=roam-trial', '--metadata=block-project-ssh-keys=TRUE',
+    '--labels=factory=roam-trial', '--metadata=block-project-ssh-keys=TRUE,enable-guest-attributes=TRUE',
     '--metadata-from-file=startup-script=' + startup
   ]
 }
@@ -122,7 +122,8 @@ export function drift(t: Target, instance: Resource, disk: Resource, startup: st
     !String(disk.sourceImage).startsWith('https://www.googleapis.com/compute/v1/projects/debian-cloud/global/images/debian-12-'))
     failures.push('boot disk or auto-delete')
   const items = record(instance.metadata) ? resources(instance.metadata.items) : []
-  if (items.length !== 2 || !items.some(i => i.key === 'startup-script' && i.value === startup) ||
+  if (items.length !== 3 || !items.some(i => i.key === 'startup-script' && i.value === startup) ||
+    !items.some(i => i.key === 'enable-guest-attributes' && i.value === 'TRUE') ||
     !items.some(i => i.key === 'block-project-ssh-keys' && i.value === 'TRUE')) failures.push('startup configuration')
   return failures
 }

@@ -1,7 +1,8 @@
 import { Given, Then, When } from '@cucumber/cucumber'
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { resolve } from 'node:path'
+import { readFileSync } from 'node:fs'
+import { isAbsolute, resolve } from 'node:path'
 
 const root = resolve(import.meta.dirname, '../../..')
 const project = process.env.FACTORY_PROJECT
@@ -9,12 +10,12 @@ const zone = process.env.FACTORY_ZONE
 const expires = process.env.FACTORY_EXPIRES
 const timeout = 150_000
 
-function authorize(phase: 'running' | 'expired') {
+function authorize(phase: 'running' | 'expired' | 'guest') {
   assert.ok(process.env.FACTORY_LIVE_CHECK === phase, 'Select the authorized live check explicitly.')
   assert.ok(project && project === process.env.CLOUDSDK_CORE_PROJECT && zone && process.env.FACTORY_NETWORK)
   assert.ok(expires && Number.isFinite(Date.parse(expires)), 'Supply the original deletion deadline.')
   const remaining = Date.parse(expires) - Date.now()
-  assert.ok(phase === 'running' ? remaining > 60_000 : remaining <= 0, 'Wrong phase for this deadline.')
+  assert.ok(phase === 'expired' ? remaining <= 0 : remaining > 60_000, 'Wrong phase for this deadline.')
 }
 
 function inventory(kind: 'instances' | 'disks') {
@@ -50,6 +51,29 @@ function status(deadline: string) {
     env: { ...process.env, FACTORY_EXPIRES: deadline } })
   return { code: result.status, output: result.stdout + result.stderr }
 }
+
+Given('the running trial has an authorized private inspection route', { timeout }, function () {
+  authorize('guest')
+  const config = process.env.FACTORY_SSH_CONFIG
+  assert.ok(config && isAbsolute(config), 'Supply the approved SSH configuration outside the checkout.')
+  this.config = config
+  this.original = running()
+})
+When('I inspect the enabled service on that same VM as the Roam account', { timeout }, function () {
+  const id = this.original.vm
+  assert.ok(typeof id === 'string' && /^[0-9]+$/.test(id), 'Expected a numeric Compute Engine instance ID.')
+  const input = ['guest.sh', 'inspect-roam.sh']
+    .map(file => readFileSync(resolve(import.meta.dirname, file), 'utf8')).join('\n')
+  const result = spawnSync('ssh', ['-F', this.config, '-T', '-a', '-oBatchMode=yes',
+    '-oStrictHostKeyChecking=yes', '-oClearAllForwardings=yes', '-oConnectTimeout=15',
+    'factory-roam', 'sudo', '-n', '-H', '-u', 'factory-roam', '/bin/bash', '-s', '--', id],
+  { input, encoding: 'utf8', timeout: 45_000 })
+  assert.ok(result.status === 0, 'Private inspection failed. Check the route, VM identity, service and listener.')
+  this.observed = result.stdout.trim()
+})
+Then('Roam 1.11.0 runs without root or workers and responds with HTTP 200 only on loopback', function () {
+  assert.ok(this.observed === 'Roam 1.11.0 non-root; no workers; loopback only; HTTP 200')
+})
 
 Given('Google reports the one running trial VM and its disk with the agreed automatic deletion', { timeout }, function () {
   authorize('running')
