@@ -20,6 +20,7 @@ The dated notes preserve questions and sources from before publication. The Dece
 
 | If you need to decide… | Start here |
 |---|---|
+| Did the right work happen next? | [Review, delivery and publication signals](entries/2026-12-29-workflow-signals.md) |
 | Can we trust a decision reviewer’s pass? | [Decision lab: what we measured and where to resume](entries/2026-12-22-decision-lab-handoff.md) |
 | Can we switch from Pi CLI to Roam? | [First launch and recovery checks after a rebuild](entries/2026-12-22-pi-roam.md) |
 | What can the factory repo bootstrap for Roam? | [Compatibility, live configuration checks and the first owner sign-in](entries/2026-12-24-roam-bootstrap.md) |
@@ -28,6 +29,7 @@ The dated notes preserve questions and sources from before publication. The Dece
 | How should a new session use Pi Roam for factory work? | [One failure, two reports and what must survive a change of controller](entries/2026-12-27-roam-handoff.md) |
 | What should Roam coordinate, and who can authorize it? | [Claude trial, controller isolation and factory upgrades](entries/2026-12-24-roam-authority.md) |
 | Can a client agent use more machines than intended? | [Private workspaces, inherited grants and missing rules](entries/2026-12-27-roam-grants.md) |
+| Can one project lose access without affecting another? | [What two synthetic repository checks left open](entries/2026-12-29-repository-discovery.md) |
 | What would prove the factory can run without my workstation? | [Browser preflight](entries/2026-12-24-roam-cloud-trial.md) · [Cloud acceptance checks](experiments/roam-cloud-factory.md) · [What a restart and passing tests missed](entries/2026-12-24-roam-offline-rehearsal.md) |
 | Which Daytona should we use? | [Roam experiments on v2 (.com); existing Fabro and SCB runs on v0 (.io)](entries/2026-12-24-roam-daytona.md) |
 | Can we recover work after deleting a worker? | [Trial plan](experiments/roam-daytona-v2.md) · [Restored edit, regional placement and cost](entries/2026-12-24-roam-worker-recovery.md) |
