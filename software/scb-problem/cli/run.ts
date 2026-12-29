@@ -1,3 +1,4 @@
+import { assess, type GradedSource } from "./checkpoint.ts";
 import { randomUUID } from "node:crypto";
 import { mkdirSync, mkdtempSync, readdirSync } from "node:fs";
 import { basename, isAbsolute, join } from "node:path";
@@ -165,7 +166,7 @@ export async function runOffline(request: RunRequest, mode: RunMode): Promise<Re
 
     const disposed = new Set<string>();
     const fabroLab = process.env.SCB_FABRO_DISPOSE === "1";
-    let startingSource: string | null = null;
+    let startingSource: GradedSource | null = null;
     for (const row of results) {
       const { checkpoint } = row;
       let stage = "task preparation";
@@ -207,7 +208,7 @@ export async function runOffline(request: RunRequest, mode: RunMode): Promise<Re
         else markStarted();
         update();
         let retainAttempt: (() => void) | undefined;
-        const result = await launchTask(launcher, attempt, attemptId, task.resolved, plan.assets, startingSource, () => {
+        const result = await launchTask(launcher, attempt, attemptId, task.resolved, plan.assets, startingSource?.path ?? null, () => {
           if (measurement) {
             retainAttempt = stageAttempt(attempt, attemptId);
             stage = "implementation";
@@ -243,48 +244,52 @@ export async function runOffline(request: RunRequest, mode: RunMode): Promise<Re
         stage = "submission";
         const graderRelative = `${checkpoint}/grader`;
         const grader = join(output, graderRelative);
-        if (grading.kind === "fixture") {
-          mkdirSync(grader, { recursive: true, mode: 0o700 });
-          row.evidence = `${checkpoint}/`;
-          const target = { catalogRevision, problem: request.problem, checkpoint };
-          const source = stageSubmission(grader, target, result.snapshot, assetPaths);
-          row.submissionManifest = `${graderRelative}/submission.json`;
-          stage = "controlled evaluation";
-          row.purpose = "normal";
-          row.evaluation = "failed";
-          evaluateFixture(grading.executable, grader, target, source);
-        } else {
-          const submittedDigest = sourceDigest(result.snapshot);
-          rejectDeclaredAssets(result.snapshot, assetPaths);
-          stage = lineFailure ? "diagnostic grading" : "pinned offline evaluation";
-          if (!measurement) {
-            mkdirSync(join(output, checkpoint), { mode: 0o700 });
+        const snapshot = result.snapshot;
+        const outcome = assess(lineFailure, grader, (purpose) => {
+          if (grading.kind === "fixture") {
+            mkdirSync(grader, { recursive: true, mode: 0o700 });
             row.evidence = `${checkpoint}/`;
-          }
-          const number = parseCheckpointNumber(checkpoint.slice("checkpoint_".length));
-          if (number === null) throw new Error(`Invalid catalog checkpoint: ${checkpoint}`);
-          const evaluation = {
-            command: "evaluate" as const, problem: request.problem, checkpoint: number,
-            source: result.snapshot, output: grader,
-          };
-          const window = begin("grading");
-          row.purpose = lineFailure ? "diagnostic" : "normal";
-          row.evaluation = window ? null : "failed";
-          if (grading.kind === "isolated") {
-            update();
-            if (!measurement || !window) throw new Error("No staged checkpoint record or grading window.");
-            gradeIsolated(grading.executable, evaluation, output, submittedDigest, fabroLab ? disposed : undefined,
-              { ...measurement, attemptId, window });
-            finish("grading");
+            const target = { catalogRevision, problem: request.problem, checkpoint };
+            const source = stageSubmission(grader, target, snapshot, assetPaths);
+            row.submissionManifest = `${graderRelative}/submission.json`;
+            stage = "controlled evaluation";
+            row.purpose = purpose;
+            row.evaluation = "failed";
+            evaluateFixture(grading.executable, grader, target, source);
           } else {
-            const grade = evaluate(evaluation);
-            if (grade.code !== 0) throw new Error(grade.text);
-            if (sourceDigest(join(grader, "source")) !== submittedDigest) {
-              throw new Error("The retained graded source does not match the submitted snapshot.");
+            const submittedDigest = sourceDigest(snapshot);
+            rejectDeclaredAssets(snapshot, assetPaths);
+            stage = purpose === "diagnostic" ? "diagnostic grading" : "pinned offline evaluation";
+            if (!measurement) {
+              mkdirSync(join(output, checkpoint), { mode: 0o700 });
+              row.evidence = `${checkpoint}/`;
             }
+            const number = parseCheckpointNumber(checkpoint.slice("checkpoint_".length));
+            if (number === null) throw new Error(`Invalid catalog checkpoint: ${checkpoint}`);
+            const evaluation = {
+              command: "evaluate" as const, problem: request.problem, checkpoint: number,
+              source: snapshot, output: grader,
+            };
+            const window = begin("grading");
+            row.purpose = purpose;
+            row.evaluation = window ? null : "failed";
+            if (grading.kind === "isolated") {
+              update();
+              if (!measurement || !window) throw new Error("No staged checkpoint record or grading window.");
+              gradeIsolated(grading.executable, evaluation, output, submittedDigest, fabroLab ? disposed : undefined,
+                { ...measurement, attemptId, window });
+              finish("grading");
+            } else {
+              const grade = evaluate(evaluation);
+              if (grade.code !== 0) throw new Error(grade.text);
+              if (sourceDigest(join(grader, "source")) !== submittedDigest) {
+                throw new Error("The retained graded source does not match the submitted snapshot.");
+              }
+            }
+            row.submissionManifest = `${graderRelative}/submission.json`;
           }
-          row.submissionManifest = `${graderRelative}/submission.json`;
-        }
+        });
+        if (outcome.kind === "unavailable") throw outcome.error;
         row.evaluation = "valid";
         row.gradedSource = `${graderRelative}/source/`;
         row.verdict = `${graderRelative}/evaluation.json`;
@@ -296,8 +301,8 @@ export async function runOffline(request: RunRequest, mode: RunMode): Promise<Re
           row.submission = `${graderRelative}/submission.tar`;
           row.digest = `${graderRelative}/submission.sha256`;
         }
-        if (lineFailure) return stop(lineFailure, " (diagnostic grade retained).");
-        startingSource = join(grader, "source");
+        if (outcome.kind === "diagnostic") return stop(outcome.reason, " (diagnostic grade retained).");
+        startingSource = outcome.source;
         if (settings) {
           if (elapsed() >= settings.limits.run.seconds * 1000) return stop(`${checkpoint}: run hard limit reached`);
           index.reason = `${checkpoint}: archived; run interrupted before completion.`;
