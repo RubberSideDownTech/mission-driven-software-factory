@@ -92,3 +92,23 @@ In a disposable local Roam 1.11.0 store, adding a top-level `hosts` list to `pi.
 The private December 29 paired hostname check (script digest prefix `50e9384d`) records the commands and results. We stopped both servers and removed the temporary stores. This rules out that key, not every way to configure a hostname. It says nothing about the host actually forwarded by [Tailscale Serve](https://tailscale.com/docs/features/tailscale-serve). No cloud controller or tailnet login was used in this check.
 
 For the [first private connection](../experiments/roam-cloud-factory.md#controller-only-setup-amendment-december-24), measure the forwarded host using a harmless page. If Roam needs that name added, try the owner's [Public address settings](https://github.com/earendil-works/pi/blob/v1.11.0/apps/roam/plugins/public-address/README.md) through a temporary private administrative connection. Stop if there is no private way to deliver the first sign-in. Do not infer access from a working proxy. Also reconcile the trial device separately: [tagged devices normally have key expiry disabled](https://tailscale.com/docs/features/tags#key-expiry).
+
+## December 30: can a readiness check outlive its SSH key?
+
+Yes, in our offline test. A cutoff for **new logins** did not stop work already admitted. That matters for [bounded access to the original VM](../../stories/connect-roam-3920fb54-e51d-4013-a55e-25d06eaed680.md#ac-3). The earlier cloud inspection used a temporary SSH metadata change. Can the agent check the guest without getting an administrative shell?
+
+These were two separate checks:
+
+- At `6de6a8e`, the [connect scenarios](../../software/factory-deployment/sandbox-tests/connect.feature) exercised a real SSH handshake over pipes with synthetic Google responses and tunnel transport. A different server key, a replacement during the handshake and a stalled connection all stopped setup. The CLI checks the server key, not the user's right to log in. Guest attributes are guest-writable, not an integrity guarantee.
+- Separately, we tried an OpenSSH forced command inside a disposable ARM64 QEMU guest with no network adapter. Client and server used loopback, fresh synthetic keys and an unprivileged probe account. The Ubuntu 24.04 server (9.6p1-3ubuntu13) used a restricted authorized key with a fixed expiry. The forced command accepted only a literal readiness request. It returned the user ID, not real Roam status. Requests for another command or a shell returned our refusal. Forwarding to loopback SSH was denied. We needed the client's diagnostic, not just exit 255, to distinguish that denial from an unrelated connection failure.
+
+The guest initially thought it was 1970. A key expiring in 2000 still worked. We set the guest clock explicitly for two fresh runs. In both, the key expired 18 seconds after the clock setting. We started a readiness request with a 22-second delay before expiry. A new login at second 20 was denied. Rolling the guest clock back restored access with the same key. Removing the authorization blocked a new login.
+
+| Guest rule | What happened to the request already running? |
+|---|---|
+| Key expiry only | It returned the expected result. We observed completion by second 28, after the new login was denied. |
+| Also limit the forced command to the remaining time less three seconds | We observed the delay process before cutoff. The SSH command failed at second 15 with no readiness result and the delay process was no longer listed. |
+
+After the first run we expected a separate command timeout to stop the delayed work. The second run used GNU timeout with a kill signal. The margin was a test input, not a safety recommendation. We checked one process, not all possible descendants or an idle authenticated connection. The private December 30 SSH cutoff record includes the fixture scripts, package hashes and output digests starting `234f99e3` and `528e6329`. Keys were not retained.
+
+This was not an IAP login, an isolated key holder or a production control. A caller able to change the guest, its clock or the authorization could invalidate the result. Before adding any login to deployment, decide who controls the single permitted operation and its deadline outside the agent's reach. Test an already authenticated connection, interruption, clock error and revocation separately from rejecting a fresh login. Do not grant a general shell just to run a readiness check.
