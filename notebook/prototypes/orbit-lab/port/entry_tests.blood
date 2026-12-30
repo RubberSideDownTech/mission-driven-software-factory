@@ -1,0 +1,41 @@
+namespace lens
+
+test "a turn at the island is different from a turn one band out" {
+    let near: [u8; 4] = [3, 3, 3, 2]
+    let edge: [u8; 5] = [3, 3, 3, 3, 2]
+    let frame: [u8; 142] = [0; 142]
+    assert play(near, mut frame) == 0
+    assert frame[60] == 12 && frame[61] == 0 && frame[62] == 24
+    assert play(edge, mut frame) == 5
+    assert frame[60] == 0 && frame[61] == 1 && frame[62] == 11
+    assert frame[131] == 12 && frame[132] == 0 && frame[133] == 24
+}
+
+test "four arcs clear one ring and leave the next sprout" {
+    let moves: [u8; 16] = [4, 1, 1, 1, 4, 0, 0, 0, 4, 1, 1, 1, 1, 1, 1, 4]
+    let frame: [u8; 142] = [0; 142]
+    assert play(moves, mut frame) == 0
+    for i in 0..60 { assert frame[i] == 0 }
+    assert frame[66] == 2 && frame[68] == 1 && frame[69] == 1 && frame[70] == 4
+}
+
+test "pause absorbs ticks and movement until resumed" {
+    let moves: [u8; 6] = [5, 3, 2, 0, 4, 5]
+    let frame: [u8; 142] = [0; 142]
+    assert play(moves, mut frame) == 0
+    assert frame[60] == 48 && frame[61] == 49 && frame[68] == 1 && frame[70] == 0
+}
+
+test "a blocked entrance ends play even with later inputs" {
+    let moves: [u8; 9] = [4, 4, 4, 4, 4, 5, 3, 4, 0]
+    let frame: [u8; 142] = [0; 142]
+    assert play(moves, mut frame) == 0
+    assert frame[68] == 4 && frame[70] == 5 && frame[66] == 0
+}
+
+test "malformed input is not a legal move" {
+    let wrong: [u8; 2] = [4, 7]
+    let frame: [u8; 142] = [0; 142]
+    assert play(wrong, mut frame) == -2
+    assert play(wrong, mut frame[0..4]) == -1
+}

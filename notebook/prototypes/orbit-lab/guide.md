@@ -20,3 +20,23 @@ If replay needs game knowledge, or if we need to handcraft the disagreement, nar
 ## Why this shape?
 
 [Separate decisions from effects](../../entries/2026-12-18-decisions-actions-and-feedback.md), [try the wrong use](../../entries/2026-12-28-before-the-author-call.md#where-to-try-this-in-the-factory) and [change one fact](../../entries/2026-12-14-properties-and-counterexamples.md#ask-the-expert-where-the-rule-breaks). See also [fixed simulation steps](https://gafferongames.com/post/fix_your_timestep/) and [explorable explanations](https://worrydream.com/ExplorableExplanations/). The game is a way to make those ideas visible.
+
+## Try the headless example
+
+Use [Blood v0.0.28](https://github.com/anomalyco/blood/releases/tag/v0.0.28) with its matching standard store, Clang 18, wasm-ld 18 and Node 26. No fetched packages. Use a disposable offline environment without credentials, with a writable cache outside the checkout. Run from this directory. If needed, point `BLOOD_CC` and `BLOOD_WASM_LD` at those binaries. Stop on error.
+
+```sh
+export BLOOD_OFFLINE=1 BLOOD_CPU=generic
+blood check
+blood lint
+blood test --engine vm
+blood build lens --emit cdylib --target wasm32-unknown-unknown -o orbit.wasm
+node find.mjs
+```
+
+The [search](find.mjs) tries ordered input histories by increasing length up to five, starting with the empty history and stopping at the first disagreement. It doesn't prove uniqueness or compare every possible game. Independent of the search, the [tests](port/entry_tests.blood) already name the example we expected. This checks whether the search can recover it, not whether an agent invented a new rule.
+
+- [Library](trace/replay.blood) · Fold commands and find the first prefix where an observer distinguishes two transitions. Compare either the whole picture or a caller-selected observation. [Deposits](trace/replay_tests.blood) are a small second type, not a second full application.
+- [Game](orbit/game.blood) · Five bands, twelve spokes. Enter at the top of the outer band. Four three-cell arcs lead a repeating supply of pairs, elbows and arcs. West/east move one spoke, turn rotates a quarter turn in local grid coordinates, tick steps inward or plants if obstructed, land plants immediately. Pause toggles rest. Terminal states ignore all commands.
+- **Hold:** a turn that doesn't fit has no effect. **Lift:** only if the turn would enter the island, try one band out and turn there if clear. Existing pieces still block it. Both must permit an unobstructed turn.
+- [Adapter](port/entry.blood) · `play_v1` accepts up to 1,024 commands (west, east, turn, tick, land, pause = 0…5). It writes two 71-byte pictures and returns the one-based length of the first differing prefix, or zero if none. The [host](host.mjs) checks the module surface and decodes both. The same commands may acquire different consequences once the games diverge.

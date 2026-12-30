@@ -1,0 +1,29 @@
+namespace journey
+
+// Return the state after one ordered input prefix. Time only passes via inputs.
+pub fn replay<S: Clone, A>(initial: S, inputs: [A], advance: (S, A) -> S) -> S {
+    let state = initial.clone()
+    for event in inputs {
+        state = advance(state, event)
+    }
+    state
+}
+
+// The first disagreement is a one-based prefix length. Do not compare opaque
+// internal state when only a smaller projection is observable to the caller.
+pub fn first_difference<S: Clone, A>(
+    initial: S,
+    inputs: [A],
+    left: (S, A) -> S,
+    right: (S, A) -> S,
+    same: (S, S) -> bool
+) -> Option<u64> {
+    let a = initial.clone()
+    let b = initial.clone()
+    for i in 0..inputs.len() {
+        a = left(a, inputs[i])
+        b = right(b, inputs[i])
+        if !same(a, b) { return .Some(i + 1) }
+    }
+    .None
+}

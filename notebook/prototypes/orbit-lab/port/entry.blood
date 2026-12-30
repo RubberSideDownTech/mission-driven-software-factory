@@ -1,0 +1,52 @@
+namespace lens
+
+// One entry point. The host supplies an ordered tape; the core supplies both
+// pictures including landing hints. Never restore game records from host memory.
+priv fn decode(byte: u8) -> Option<orbit.Input> {
+    match byte {
+        0 => .Some(.West)
+        1 => .Some(.East)
+        2 => .Some(.Turn)
+        3 => .Some(.Tick)
+        4 => .Some(.Land)
+        5 => .Some(.Pause)
+        _ => .None
+    }
+}
+
+priv fn write(pic: orbit.Picture, mut out: [u8]) {
+    for i in 0..60 { out[i] = pic.planted[i] }
+    for i in 0..3 {
+        out[60 + i] = pic.falling[i].to_u8()
+        out[63 + i] = pic.landing[i].to_u8()
+    }
+    out[66] = pic.color
+    out[67] = orbit.pigment(pic.upcoming)
+    out[68] = match pic.mode {
+        .Active => 1
+        .Paused => 2
+        .Won => 3
+        .Lost => 4
+    }
+    out[69] = pic.cleared.to_u8()
+    out[70] = pic.dropped.to_u8()
+}
+
+@export("play_v1")
+pub fn play(bytes: [u8], mut out: [u8]) -> i32 {
+    if bytes.len() > 1024 || out.len() != 142 { return -1 }
+    let tape: Vec<orbit.Input> = []
+    for b in bytes {
+        let .Some(action) = decode(b) else { return -2 }
+        tape.push(action)
+    }
+    let start = orbit.fresh()
+    let a = journey.replay(start, tape, orbit.hold)
+    let b = journey.replay(start, tape, orbit.lift)
+    write(orbit.picture(a), mut out[0..71])
+    write(orbit.picture(b), mut out[71..142])
+    match journey.first_difference(start, tape, orbit.hold, orbit.lift, orbit.agrees) {
+        .Some(prefix) => prefix.to_i32()
+        .None => 0
+    }
+}

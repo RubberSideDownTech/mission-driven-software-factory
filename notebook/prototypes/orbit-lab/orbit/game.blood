@@ -1,0 +1,229 @@
+namespace orbit
+
+@derive(Copy, Eq)
+pub enum Input {
+    West
+    East
+    Turn
+    Tick
+    Land
+    Pause
+}
+
+@derive(Copy, Eq)
+pub enum Rule {
+    Hold
+    Lift
+}
+
+@derive(Copy, Eq)
+pub enum Shape {
+    Arc
+    Pair
+    Elbow
+}
+
+@derive(Copy, Eq)
+priv struct Piece {
+    shape: Shape
+    spoke: i32
+    band: i32
+    turn: i32
+}
+
+@derive(Copy, Eq)
+priv enum Phase {
+    Growing(Piece)
+    Resting(Piece)
+    Complete
+    Blocked
+}
+
+@derive(Eq)
+pub struct Garden {
+    priv cells: [u8; 60]
+    priv stage: Phase
+    priv rings: i32
+    priv placed: i32
+}
+
+// Four arcs let a player complete the first circle without turning.
+// The remaining supply is a repeatable mixture, not a host random draw.
+priv fn supply(index: i32) -> Shape {
+    if index < 4 { return .Arc }
+    let slot = (index - 4) % 5
+    if slot == 0 || slot == 3 { .Pair } else if slot == 2 { .Arc } else { .Elbow }
+}
+
+priv fn sprout(index: i32) -> Piece {
+    Piece { shape: supply(index), spoke: 0, band: 4, turn: 0 }
+}
+
+pub fn fresh() -> Garden {
+    Garden { cells: [0; 60], stage: .Growing(sprout(0)), rings: 0, placed: 0 }
+}
+
+pub fn pigment(shape: Shape) -> u8 {
+    match shape {
+        .Arc => 1
+        .Pair => 2
+        .Elbow => 3
+    }
+}
+
+// A spoke wraps around the garden. A band stops at the island or the rim.
+priv fn neighbor(p: Piece, direction: i32) -> i32 {
+    let d = direction % 4
+    if d == 0 { return p.band * 12 + (p.spoke + 1) % 12 }
+    if d == 2 { return p.band * 12 + (p.spoke + 11) % 12 }
+    if d == 1 { return (p.band - 1) * 12 + p.spoke }
+    (p.band + 1) * 12 + p.spoke
+}
+
+priv fn locations(p: Piece) -> [i32; 3] {
+    let third = match p.shape {
+        .Arc => neighbor(p, p.turn + 2)
+        .Pair => 60
+        .Elbow => neighbor(p, p.turn + 1)
+    }
+    [p.band * 12 + p.spoke, neighbor(p, p.turn), third]
+}
+
+priv fn fits(cells: [u8; 60], p: Piece) -> bool {
+    if p.band < 0 || p.band > 4 { return false }
+    let indices = locations(p)
+    let count: u64 = if p.shape is .Pair { 2 } else { 3 }
+    for i in 0..count {
+        let pos = indices[i]
+        if pos < 0 || pos >= 60 || cells[pos.to_u64()] != 0 { return false }
+    }
+    true
+}
+
+priv fn crosses_island(p: Piece) -> bool {
+    for pos in locations(p) {
+        if pos < 0 { return true }
+    }
+    false
+}
+
+priv fn touch(cells: [u8; 60], piece: Piece) -> Piece {
+    let p = piece
+    while p.band > 0 {
+        let lower = Piece { band: p.band - 1, ..p }
+        if !fits(cells, lower) { break }
+        p = lower
+    }
+    p
+}
+
+priv fn plant(garden: Garden, landed: Piece) -> Garden {
+    let g = garden.clone()
+    for pos in locations(landed) {
+        if pos < 60 { g.cells[pos.to_u64()] = pigment(landed.shape) }
+    }
+    let write: u64 = 0
+    for row in 0..5 {
+        let full = true
+        for lane in 0..12 {
+            if g.cells[row * 12 + lane] == 0 { full = false }
+        }
+        if full {
+            g.rings += 1
+        } else {
+            for lane in 0..12 {
+                g.cells[write * 12 + lane] = g.cells[row * 12 + lane]
+            }
+            write += 1
+        }
+    }
+    for i in (write * 12)..60 { g.cells[i] = 0 }
+    g.placed += 1
+    let next = sprout(g.placed)
+    g.stage = if g.rings >= 3 { .Complete } else if fits(g.cells, next) { .Growing(next) } else { .Blocked }
+    g
+}
+
+pub fn step(garden: Garden, action: Input, rule: Rule) -> Garden {
+    let g = garden.clone()
+    let p = match g.stage {
+        .Complete | .Blocked => { return g }
+        .Resting(old) => {
+            if action is .Pause { g.stage = .Growing(old) }
+            return g
+        }
+        .Growing(current) => current
+    }
+    let candidate = match action {
+        .Pause => {
+            g.stage = .Resting(p)
+            return g
+        }
+        .Land => { return plant(g, touch(g.cells, p)) }
+        .West => Piece { spoke: (p.spoke + 11) % 12, ..p }
+        .East => Piece { spoke: (p.spoke + 1) % 12, ..p }
+        .Turn => Piece { turn: (p.turn + 1) % 4, ..p }
+        .Tick => Piece { band: p.band - 1, ..p }
+    }
+    if fits(g.cells, candidate) {
+        g.stage = .Growing(candidate)
+    } else if action is .Tick {
+        return plant(g, p)
+    } else if action is .Turn && rule is .Lift && crosses_island(candidate) {
+        let lifted = Piece { band: 1, ..candidate }
+        if fits(g.cells, lifted) { g.stage = .Growing(lifted) }
+    }
+    g
+}
+
+pub fn hold(g: Garden, a: Input) -> Garden { step(g, a, .Hold) }
+pub fn lift(g: Garden, a: Input) -> Garden { step(g, a, .Lift) }
+
+@derive(Copy, Eq)
+pub enum Mode {
+    Active
+    Paused
+    Won
+    Lost
+}
+
+@derive(Eq)
+pub struct Picture {
+    pub planted: [u8; 60]
+    pub falling: [i32; 3]
+    pub landing: [i32; 3]
+    pub color: u8
+    pub upcoming: Shape
+    pub mode: Mode
+    pub cleared: i32
+    pub dropped: i32
+}
+
+pub fn picture(g: Garden) -> Picture {
+    let mode: Mode = match g.stage {
+        .Growing(_) => .Active
+        .Resting(_) => .Paused
+        .Complete => .Won
+        .Blocked => .Lost
+    }
+    let pic = Picture {
+        planted: g.cells,
+        falling: [60; 3],
+        landing: [60; 3],
+        color: 0,
+        upcoming: supply(g.placed + 1),
+        mode: mode,
+        cleared: g.rings,
+        dropped: g.placed
+    }
+    if g.stage is .Growing(p) | .Resting(p) {
+        pic.falling = locations(p)
+        pic.landing = locations(touch(g.cells, p))
+        pic.color = pigment(p.shape)
+    }
+    pic
+}
+
+pub fn agrees(a: Garden, b: Garden) -> bool {
+    picture(a) == picture(b)
+}
