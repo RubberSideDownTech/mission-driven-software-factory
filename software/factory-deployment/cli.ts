@@ -145,7 +145,31 @@ function projectMismatch(t: Target) {
 
 const wrongProject = 'Active gcloud project differs or is unset. Confirm the approved target before setting CLOUDSDK_CORE_PROJECT to match FACTORY_PROJECT.'
 
-function connect(t: Target) {
+function stillOriginal(t: Target, id: string) {
+  const current = check('VM identity', () => compute(t, 'instances', 'describe', vm, '--zone=' + t.zone))
+  return record(current) && current.id === id && current.status === 'RUNNING' &&
+    current.zone === link(t, 'zones/' + t.zone) && current.name === vm && Date.parse(t.expires) > Date.now()
+}
+
+async function inspectHost(t: Target, id: string) {
+  const iap = await import('./iap.ts').catch(() => {
+    throw new IncompleteCheck('SSH dependency; see ./factory connect --help')
+  })
+  const pin = check('guest attributes', () => iap.hostKey(compute(t, 'instances', 'get-guest-attributes', vm,
+    '--zone=' + t.zone, '--query-path=hostkeys/')))
+  if (!pin) return blocked('Missing or ambiguous SSH host key. Check guest startup and hostkeys/ attributes.')
+  const changed = 'Original instance ID not confirmed on a running, unexpired VM. ' + reconcile
+  if (!stillOriginal(t, id)) return blocked(changed)
+  const result = await iap.checkHost(t, pin)
+  if (Date.parse(t.expires) <= Date.now()) return blocked('Expired. ' + reconcile)
+  if (result === 'unknown') throw new IncompleteCheck('IAP SSH handshake; check tunnel access and SSH startup')
+  if (result === 'mismatch') return blocked('SSH host key mismatch. Do not log in. ' + reconcile)
+  if (!stillOriginal(t, id)) return blocked(changed)
+  console.log('IAP: SSH host key matched the guest attribute. No login attempted.')
+  return blocked('Guest login, Roam verification and enrollment are not available. See ./factory connect --help.')
+}
+
+async function connect(t: Target) {
   const remaining = Date.parse(t.expires) - Date.now()
   if (remaining <= 0) return blocked('Expired. ' + reconcile)
   if (remaining > 45 * 60_000) return blocked('Check the original deadline. Never extend a trial.')
@@ -169,10 +193,10 @@ function connect(t: Target) {
 
   const result = status(t, id)
   if (result !== 0) return result
-  return blocked('Original ID matches inventory only. IAP guest verification and enrollment are not available. See ./factory connect --help.')
+  return inspectHost(t, id)
 }
 
-function main(args: string[]) {
+async function main(args: string[]) {
   const [action] = args
   if (args.length !== 1 || !['doctor', 'deploy', 'connect', 'status'].includes(action)) {
     console.error('Invalid invocation. See ./factory --help.')
@@ -183,7 +207,7 @@ function main(args: string[]) {
   console.log(`Target: ${t.project} / ${t.zone} / ${t.network} / ${vm}. ${machine}, ${diskGB} GB, Roam ${release}.`)
   console.log('Expected delete time: ' + t.expires + '. ' + charges)
   try {
-    if (action === 'connect') return connect(t)
+    if (action === 'connect') return await connect(t)
     if (projectMismatch(t)) return blocked(wrongProject)
     return action === 'status' ? status(t) : firstAttempt(t, action === 'deploy')
   } catch (error) {
@@ -200,4 +224,4 @@ function main(args: string[]) {
   }
 }
 
-process.exitCode = main(process.argv.slice(2))
+process.exitCode = await main(process.argv.slice(2))

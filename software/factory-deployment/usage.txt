@@ -4,7 +4,7 @@ Direct Roam sandbox trial | run from the checkout, no Pi or pipeline
   ./factory connect --help        same guide, no cloud calls
   ./factory doctor                read-only checks for a FIRST deployment
   ./factory deploy                create one paid VM only if inventory is empty
-  ./factory connect               read-only identity check; setup still blocked
+  ./factory connect               check VM and SSH host via IAP; no login yet
   ./factory status                inspect live infrastructure, never repair it
 
 Example in an authorized environment with Bun 1.4.5 and gcloud 596 on PATH:
@@ -54,14 +54,25 @@ Prepare for private browser access:
   on TCP 443. No reverse access to personal devices or tailnet SSH.
   IAP SSH is for administration, not ordinary browser access.
 
-  After a confirmed deployment, with bounded read access, run:
+  For connect, prepare the locked SSH library in the reviewed checkout
+  before bringing in any authority (Node 26 with npm):
+    (cd software && npm ci --ignore-scripts)
+  Require bounded read access including compute.instances.getGuestAttributes
+  and iap.tunnelInstances.accessViaIAP for this trial's TCP 22 only, with
+  the IAP firewall exception above. Do not broaden permissions on failure.
+  After a confirmed deployment, with the SAME trial settings, run:
     ./factory connect
   Use a private, unrecorded terminal with /bin/bash available. Check the
   printed target and deadline, then enter the original instance ID at the
   hidden prompt (positive decimal digits only, no leading zero, up to
   60 seconds). Press Enter without a value to cancel. No pipes or ID flags.
-  This revision only compares the ID and current infrastructure. Even on
-  MATCH it exits 3: no IAP guest check, enrollment or browser setup yet.
+  After inventory matches, connect reads the ED25519 SSH host key from
+  guest attributes. It checks the server over one IAP tunnel (up to 15
+  seconds or the remaining trial time, whichever is shorter). It opens
+  no local port, sends no login credential and changes no cloud resources.
+  Guest attributes are guest-writable. A key match does not prove guest
+  integrity, login or Roam health. Even on an infrastructure and host
+  MATCH it exits 3: no guest login, enrollment or browser setup yet.
   A mismatch means stop and reconcile with ./factory status, not redeploy.
   A hidden prompt does not secure a shared or recorded terminal.
 

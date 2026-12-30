@@ -56,8 +56,52 @@ Feature: Connect the existing Roam controller for private browser access
   Scenario: Check the original trial but do not mistake a match for guest verification
     Given an acknowledged matching creation
     When I run connect in a fresh checkout and privately enter "9988776655443322111"
-    Then the original trial matches but setup stops before IAP and private access
-    And the only new provider operations checked the project, inventory and effective firewall
+    Then the original trial and IAP host match but login and private access remain unverified
+    And only the expected read checks and one IAP handshake were attempted
+
+  @ac-3
+  Scenario Outline: Never trust a key learned only from the connection
+    Given an acknowledged matching creation
+    And <problem>
+    When I run connect in a fresh checkout and privately enter "9988776655443322111"
+    Then exit <code> explains "<reason>" without a write
+    And no tunnel opened or host match was reported
+
+    Examples:
+      | problem                                | code | reason                 |
+      | a missing SSH host key                 | 3    | host key               |
+      | a duplicate SSH host key               | 3    | host key               |
+      | a malformed SSH host key               | 3    | host key               |
+      | a host key with extra lines            | 3    | host key               |
+      | a key in the wrong namespace           | 3    | host key               |
+      | a denied guest attributes read         | 1    | guest attributes       |
+      | a replacement while reading attributes | 3    | ID not confirmed       |
+      | a stopped VM after reading attributes  | 3    | ID not confirmed       |
+
+  @ac-3
+  Scenario Outline: Stop when the private SSH server cannot be confirmed
+    Given an acknowledged matching creation
+    And <problem>
+    When I run connect in a fresh checkout and privately enter "9988776655443322111"
+    Then exit <code> explains "<reason>" without a write
+    And the single IAP attempt ended without reporting a host match
+
+    Examples:
+      | problem                            | code | reason               |
+      | a different SSH server             | 3    | host key mismatch    |
+      | a denied IAP connection            | 1    | IAP SSH handshake    |
+      | a dropped SSH handshake            | 1    | IAP SSH handshake    |
+      | a replacement during the handshake | 3    | ID not confirmed     |
+      | a failed final identity read       | 1    | identity             |
+
+  @ac-3
+  Scenario: Bound a stalled handshake by the original deletion deadline
+    Given an acknowledged matching creation
+    And only four seconds remain
+    And a stalled SSH handshake
+    When I run connect in a fresh checkout and privately enter "9988776655443322111"
+    Then exit 3 explains "Expired" without a write
+    And the single IAP attempt ended without reporting a host match
 
   @ac-3
   Scenario: Do not accept an ID piped into a non-interactive session

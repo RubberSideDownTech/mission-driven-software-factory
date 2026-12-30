@@ -21,7 +21,8 @@ class Trial {
   }
 
   writes() {
-    return this.calls().filter(args => !['get', 'list', 'describe', 'get-effective-firewalls'].some(op => args.includes(op)))
+    return this.calls().filter(args => !['get', 'list', 'describe', 'get-effective-firewalls',
+      'get-guest-attributes', 'start-iap-tunnel'].some(op => args.includes(op)))
   }
 
   checkout(fresh: boolean, bare: boolean) {
@@ -32,7 +33,7 @@ class Trial {
     mkdirSync(join(cwd, component), { recursive: true })
     const root = resolve(import.meta.dirname, '../../..')
     copyFileSync(join(root, 'factory'), join(cwd, 'factory'))
-    for (const file of ['cli.ts', 'trial.ts', 'usage.txt', 'startup.sh'])
+    for (const file of ['cli.ts', 'trial.ts', 'iap.ts', 'usage.txt', 'startup.sh'])
       copyFileSync(join(root, component, file), join(cwd, component, file))
     if (this.fault === 'a missing prompt helper') {
       const cli = join(cwd, component, 'cli.ts')
@@ -71,7 +72,12 @@ function deadline(minutes: number) {
 setWorldConstructor(Trial)
 Before(function(this: Trial) {
   const bin = join(this.home, 'gcloud')
-  writeFileSync(bin, '#!/bin/sh\nexec bun --no-env-file --no-install "$HOME/provider.ts" "$@"\n', { mode: 0o700 })
+  symlinkSync(resolve(import.meta.dirname, '../../node_modules'), join(this.home, 'node_modules'))
+  symlinkSync(join(import.meta.dirname, 'tunnel.ts'), join(this.home, 'tunnel.ts'))
+  writeFileSync(bin, `#!/bin/sh
+if [ "$2" = start-iap-tunnel ] || [ "$3" = get-guest-attributes ]; then exec node "$HOME/tunnel.ts" "$@"; fi
+exec bun --no-env-file --no-install "$HOME/provider.ts" "$@"
+`, { mode: 0o700 })
   symlinkSync(join(import.meta.dirname, 'provider.ts'), join(this.home, 'provider.ts'))
 })
 After(function(this: Trial) { rmSync(this.home, { recursive: true, force: true }) })
@@ -80,6 +86,7 @@ Given('an acknowledged matching creation', function(this: Trial) {
   this.run('deploy')
   assert.equal(this.code, 0, this.output)
 })
+Given('only four seconds remain', function(this: Trial) { this.expires = deadline(4 / 60) })
 Given('the trial has expired', function(this: Trial) { this.expires = deadline(-10) })
 Given(/^(only legacy .*|conflicting projects|a .*|an (?!acknowledged).*|no explicit ingress denial|omitted effective rules|public SSH|unreadable network policies|partial inventory|no active account|access denied|the VM has stopped|stop instead of delete|another network interface|effective public SSH|denied inspection|empty inventory)$/, function(this: Trial, fault: string) {
   this.fault = fault
@@ -162,7 +169,8 @@ Then('I see how to identify the VM and choose the tailnet during interactive sig
   assert.deepEqual(commands, ['doctor', 'deploy', 'connect', 'status'])
   for (const term of ['original instance ID', 'interactive Tailscale sign-in', 'tag:factory-controller',
     'device approval', 'MagicDNS', 'Roam sign-in', 'remove the trial device', 'IAP', 'grants',
-    'hidden prompt', 'unrecorded terminal', 'MATCH it exits 3'])
+    'hidden prompt', 'unrecorded terminal', 'MATCH it exits 3', 'npm ci --ignore-scripts',
+    'compute.instances.getGuestAttributes', 'iap.tunnelInstances.accessViaIAP', 'SSH host key'])
     assert.ok(this.output.includes(term), term)
 })
 Then('I see the exact numeric instance ID from creation without starting enrollment', function(this: Trial) {
@@ -195,6 +203,13 @@ When('I run connect in a fresh checkout and privately enter {string}', { timeout
   const [code] = await once(child, 'close')
   this.code = code
   assert.ok(sent, this.output)
+  assert.ok(!existsSync(join(this.home, 'login')))
+  const attempt = join(this.home, 'attempt')
+  if (existsSync(attempt)) {
+    const pid = Number(readFileSync(attempt, 'utf8'))
+    assert.throws(() => process.kill(pid, 0), { code: 'ESRCH' })
+  }
+  assert.doesNotMatch(this.output, /AAAAC3NzaC1lZDI1NTE5|PRIVATE TUNNEL DETAIL/)
   assert.doesNotMatch(this.output, /PRIVATE PROVIDER DETAIL|998877665544332211[12]|18446744073709551616|0123456789/)
   assert.equal(this.writes().length, this.previous)
 })
@@ -215,24 +230,43 @@ Then('connect has not contacted the provider', function(this: Trial) {
   assert.equal(this.calls().length, this.priorCalls)
 })
 
-Then('the original trial matches but setup stops before IAP and private access', function(this: Trial) {
+Then('the original trial and IAP host match but login and private access remain unverified', function(this: Trial) {
   assert.equal(this.code, 3, this.output)
   assert.match(this.output, /MATCH: running VM/)
   assert.match(this.output, /NOT VERIFIED: Roam startup or private access/)
-  assert.match(this.output, /BLOCKED: .*IAP/)
+  assert.match(this.output, /IAP: SSH host key matched/)
+  assert.match(this.output, /BLOCKED: .*login.*enrollment/)
 })
 
-Then('the only new provider operations checked the project, inventory and effective firewall', function(this: Trial) {
+Then('only the expected read checks and one IAP handshake were attempted', function(this: Trial) {
   const options = ['--project=synthetic-lab', '--format=json', '--quiet']
+  const describe = ['compute', 'instances', 'describe', 'factory-roam', '--zone=us-central1-a', ...options]
   assert.deepEqual(this.calls().slice(this.priorCalls), [
     ['config', 'get', 'project', '--quiet'],
     ['compute', 'instances', 'list', ...options],
     ['compute', 'disks', 'list', ...options],
     ['compute', 'instances', 'network-interfaces', 'get-effective-firewalls', 'factory-roam',
-      '--zone=us-central1-a', ...options]
+      '--zone=us-central1-a', ...options],
+    ['compute', 'instances', 'get-guest-attributes', 'factory-roam', '--zone=us-central1-a',
+      '--query-path=hostkeys/', ...options],
+    describe,
+    ['compute', 'start-iap-tunnel', 'factory-roam', '22', '--listen-on-stdin',
+      '--zone=us-central1-a', '--project=synthetic-lab', '--quiet'],
+    describe
   ])
+})
+
+Then('no tunnel opened or host match was reported', function(this: Trial) {
+  assert.ok(!this.calls().some(args => args.includes('start-iap-tunnel')))
+  assert.doesNotMatch(this.output, /IAP: SSH host key matched|CONNECTED/)
+})
+
+Then('the single IAP attempt ended without reporting a host match', function(this: Trial) {
+  assert.equal(this.calls().filter(args => args.includes('start-iap-tunnel')).length, 1)
+  assert.doesNotMatch(this.output, /IAP: SSH host key matched|CONNECTED/)
 })
 
 Then('no matching trial or private access is reported', function(this: Trial) {
   assert.doesNotMatch(this.output, /MATCH:|CONNECTED|Original instance ID: /)
+  assert.ok(!this.calls().some(args => args.includes('start-iap-tunnel') || args.includes('get-guest-attributes')))
 })

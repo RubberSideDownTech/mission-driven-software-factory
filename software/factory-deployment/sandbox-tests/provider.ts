@@ -60,6 +60,14 @@ function provider() {
           { key: 'enable-guest-attributes', value: fault === 'a disabled guest attribute setting' ? 'FALSE' : 'TRUE' }
         ] }
       }]
+    case 'compute instances describe': {
+      const after = existsSync(join(home, 'attempt'))
+      if (after && fault === 'a failed final identity read') throw new Error()
+      const replaced = fault === 'a replacement while reading attributes' ||
+        (after && fault === 'a replacement during the handshake')
+      return { name, zone, id: replaced ? '9988776655443322112' : id,
+        status: fault === 'a stopped VM after reading attributes' ? 'TERMINATED' : 'RUNNING' }
+    }
     case 'compute disks list':
       if (fault === 'an unrelated disk') return [{ name: 'another-disk' }]
       return created ? [{ name, zone, selfLink: diskLink, status: 'READY',

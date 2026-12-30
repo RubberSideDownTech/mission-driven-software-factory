@@ -54,18 +54,30 @@ test below is separate from deployment.
 A successful deploy prints the numeric ID from the creation response after
 checking it against live inventory. Keep it privately. A later status
 check cannot recover that original identity. See `./factory connect --help`
-for preparation. With the original trial settings and externally bounded
-read access, `./factory connect` checks that ID against current inventory
-and repeats the infrastructure assessment. The hidden prompt requires
+for preparation. Install the locked dependencies from `software/` with
+`npm ci --ignore-scripts` before obtaining any authorization. With the
+original trial settings and externally bounded read and IAP tunnel access,
+`./factory connect` checks that ID against current inventory and repeats
+the infrastructure assessment. The hidden prompt requires
 a private unrecorded terminal and Bash. Enter the decimal ID exactly as
 printed, or submit a blank line to cancel. Do not run this through a
 shared terminal, recorder or agent session with real inputs.
 
 This is a **read-only checkpoint**, not authorization. Even a match exits 3.
-The command cannot verify the scope of the grant or the identity of a guest
-through IAP yet. It does not contact the guest or Tailscale. A previous match
-cannot authorize a later change: recheck the original ID, target and expiry
-and authenticate the intended guest before any future write.
+After an infrastructure match, the CLI requires exactly one ED25519
+key in the guest's published host keys. It rechecks the original VM ID
+and running state before and after the SSH handshake. It uses gcloud 596's
+`compute start-iap-tunnel` with `--listen-on-stdin` on TCP 22, not
+`compute ssh`, a local listener or direct SSH. The SSH library must complete
+the handshake with the expected key. The CLI closes the tunnel without
+attempting user authentication, running a remote command or changing SSH
+metadata. Check SSH startup and the IAP grant separately if this fails.
+Never bypass a mismatch by accepting a key offered over the tunnel.
+
+This does not verify the bounds of the grant, the guest's internal VM ID,
+Roam readiness or Tailscale access. A previous match cannot authorize a
+later change. Recheck the original ID, target and expiry and authenticate
+the intended guest on the actual administrative connection before any write.
 
 Deployment enables [guest attributes](https://docs.cloud.google.com/compute/docs/metadata/manage-guest-attributes)
 on this VM so the Google guest agent can publish its SSH host keys at
@@ -105,7 +117,9 @@ node ../node_modules/@cucumber/cucumber/bin/cucumber-js --import sandbox-tests/s
 The scenarios run the real commands in temporary checkouts against an
 executable gcloud substitute. Connect examples use Linux util-linux `script`
 to drive a pseudoterminal with echo initially enabled and synthetic IDs only.
-They do not prove live provisioning or run the guest script. Live acceptance also needs an authorized supervised trial,
+A local SSH server on pipes uses disposable fixture keys. The IAP transport
+and Google APIs are substitutes. The scenarios do not prove live IAP access
+or provisioning or run the guest script. Live acceptance also needs an authorized supervised trial,
 guest inspection, a restart and independent inventory checks after deletion.
 
 ## Check an authorized trial against Google Cloud (read-only)
