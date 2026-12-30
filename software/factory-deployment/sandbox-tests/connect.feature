@@ -51,3 +51,76 @@ Feature: Connect the existing Roam controller for private browser access
     When I run "./factory deploy"
     Then deployment blocks connection because the instance ID changed
     And only one create was ever sent
+
+  @ac-3
+  Scenario: Check the original trial but do not mistake a match for guest verification
+    Given an acknowledged matching creation
+    When I run connect in a fresh checkout and privately enter "9988776655443322111"
+    Then the original trial matches but setup stops before IAP and private access
+    And the only new provider operations checked the project, inventory and effective firewall
+
+  @ac-3
+  Scenario: Do not accept an ID piped into a non-interactive session
+    When I pipe the original ID to connect
+    Then exit 3 explains "private terminal" without a write
+    And connect has not contacted the provider
+
+  @ac-3
+  Scenario Outline: Require the recorded ID, not a guess from inventory
+    When I run connect in a fresh checkout and privately enter "<input>"
+    Then exit 3 explains "original instance ID" without a write
+    And connect has not contacted the provider
+
+    Examples:
+      | input                |
+      |                      |
+      | 0                    |
+      | 0123456789           |
+      | 9988776655443322111x |
+      | 18446744073709551616 |
+
+  @ac-3
+  Scenario: Reject the wrong ID even when it differs by just one
+    Given an acknowledged matching creation
+    When I run connect in a fresh checkout and privately enter "9988776655443322112"
+    Then exit 3 explains "Original instance ID not confirmed" without a write
+    And no matching trial or private access is reported
+
+  @ac-3
+  Scenario Outline: The original settings are not enough if the trial changed
+    Given an acknowledged matching creation
+    And <problem>
+    When I run connect in a fresh checkout and privately enter "9988776655443322111"
+    Then exit <code> explains "<reason>" without a write
+    And no matching trial or private access is reported
+
+    Examples:
+      | problem                      | code | reason                    |
+      | a replacement before connect | 3    | Original instance ID      |
+      | a missing VM                 | 3    | Unexpected inventory      |
+      | the VM has stopped           | 3    | not running               |
+      | a changed startup script     | 3    | startup configuration     |
+      | a later deletion deadline    | 3    | deletion deadline         |
+      | a retained boot disk         | 3    | boot disk                 |
+      | effective public SSH         | 3    | Effective firewall        |
+      | partial inventory            | 1    | incomplete check          |
+      | conflicting projects         | 3    | Active gcloud project     |
+
+  @ac-3
+  Scenario Outline: Reject an invalid trial window before asking for identity
+    Given <problem>
+    When I run "./factory connect"
+    Then exit 3 explains "<reason>" without a write
+    And connect has not contacted the provider
+
+    Examples:
+      | problem                       | reason   |
+      | the trial has expired         | Expired  |
+      | a deadline two hours away     | deadline |
+
+  @ac-3
+  Scenario: The private prompt cannot start
+    Given a missing prompt helper
+    When I start connect from a private terminal
+    Then exit 1 explains "Cannot prompt" without a write
+    And connect has not contacted the provider

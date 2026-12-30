@@ -38,7 +38,7 @@ function provider() {
       if (fault === 'a surviving VM') return [{ name }]
       if (!created || fault === 'a missing VM') return []
       return [{
-        id: fault === 'a replacement before post-create inspection' ? '9988776655443322112' : id,
+        id: fault === 'a replacement before post-create inspection' || fault === 'a replacement before connect' ? '9988776655443322112' : id,
         name, selfLink: zone + '/instances/' + name, zone: fault === 'a different zone' ? zone + 'x' : zone,
         status: fault === 'the VM has stopped' ? 'TERMINATED' : 'RUNNING',
         labels: fault === 'a missing trial label' ? {} : { factory: 'roam-trial' },

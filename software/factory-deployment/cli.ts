@@ -139,9 +139,42 @@ function firstAttempt(t: Target, deploy: boolean) {
   return result
 }
 
+function projectMismatch(t: Target) {
+  return run(['config', 'get', 'project']) !== t.project
+}
+
+const wrongProject = 'Active gcloud project differs or is unset. Confirm the approved target before setting CLOUDSDK_CORE_PROJECT to match FACTORY_PROJECT.'
+
+function connect(t: Target) {
+  const remaining = Date.parse(t.expires) - Date.now()
+  if (remaining <= 0) return blocked('Expired. ' + reconcile)
+  if (remaining > 45 * 60_000) return blocked('Check the original deadline. Never extend a trial.')
+  if (!process.stdin.isTTY || !process.stderr.isTTY)
+    return blocked('Use a private terminal for the original instance ID. See ./factory connect --help.')
+
+  const seconds = Math.min(60, Math.ceil(remaining / 1000))
+  const prompt = spawnSync('/bin/bash', ['--noprofile', '--norc', '-c',
+    'if IFS= read -r -s -t "$1" -p "Original instance ID (hidden): " id; then printf %s "$id"; fi',
+    'read-id', String(seconds)
+  ], { env: { LC_ALL: 'C' }, stdio: ['inherit', 'pipe', 'inherit'], encoding: 'utf8', timeout: (seconds + 2) * 1000 })
+  console.error()
+  if (Date.parse(t.expires) <= Date.now()) return blocked('Expired. ' + reconcile)
+  if (prompt.error || prompt.status !== 0) {
+    console.error('UNKNOWN: Cannot prompt for the original instance ID. Check /bin/bash and the terminal.')
+    return 1
+  }
+  const id = instanceId(prompt.stdout)
+  if (!id) return blocked('Enter the original instance ID recorded at deployment. If missing, reconcile; do not guess.')
+  if (projectMismatch(t)) return blocked(wrongProject)
+
+  const result = status(t, id)
+  if (result !== 0) return result
+  return blocked('Original ID matches inventory only. IAP guest verification and enrollment are not available. See ./factory connect --help.')
+}
+
 function main(args: string[]) {
   const [action] = args
-  if (args.length !== 1 || !['doctor', 'deploy', 'status'].includes(action)) {
+  if (args.length !== 1 || !['doctor', 'deploy', 'connect', 'status'].includes(action)) {
     console.error('Invalid invocation. See ./factory --help.')
     return 2
   }
@@ -150,8 +183,8 @@ function main(args: string[]) {
   console.log(`Target: ${t.project} / ${t.zone} / ${t.network} / ${vm}. ${machine}, ${diskGB} GB, Roam ${release}.`)
   console.log('Expected delete time: ' + t.expires + '. ' + charges)
   try {
-    if (run(['config', 'get', 'project']) !== t.project)
-      return blocked('Active gcloud project differs or is unset. Confirm the approved target before setting CLOUDSDK_CORE_PROJECT to match FACTORY_PROJECT.')
+    if (action === 'connect') return connect(t)
+    if (projectMismatch(t)) return blocked(wrongProject)
     return action === 'status' ? status(t) : firstAttempt(t, action === 'deploy')
   } catch (error) {
     if (error instanceof MissingAccount) {

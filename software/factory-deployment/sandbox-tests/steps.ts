@@ -1,6 +1,7 @@
 import { After, Before, Given, Then, When, setWorldConstructor } from '@cucumber/cucumber'
 import assert from 'node:assert/strict'
-import { spawnSync } from 'node:child_process'
+import { spawn, spawnSync } from 'node:child_process'
+import { once } from 'node:events'
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
@@ -12,6 +13,7 @@ class Trial {
   output = ''
   code: number | null = null
   previous = 0
+  priorCalls = 0
 
   calls(): string[][] {
     const path = join(this.home, 'calls')
@@ -22,8 +24,9 @@ class Trial {
     return this.calls().filter(args => !['get', 'list', 'describe', 'get-effective-firewalls'].some(op => args.includes(op)))
   }
 
-  run(command: string, fresh = false, bare = false) {
+  checkout(fresh: boolean, bare: boolean) {
     this.previous = this.writes().length
+    this.priorCalls = this.calls().length
     const cwd = join(this.home, fresh ? 'second' : 'first')
     const component = 'software/factory-deployment'
     mkdirSync(join(cwd, component), { recursive: true })
@@ -31,6 +34,13 @@ class Trial {
     copyFileSync(join(root, 'factory'), join(cwd, 'factory'))
     for (const file of ['cli.ts', 'trial.ts', 'usage.txt', 'startup.sh'])
       copyFileSync(join(root, component, file), join(cwd, component, file))
+    if (this.fault === 'a missing prompt helper') {
+      const cli = join(cwd, component, 'cli.ts')
+      const code = readFileSync(cli, 'utf8')
+      const altered = code.replace("spawnSync('/bin/bash'", "spawnSync('/missing/bin/bash'")
+      assert.notEqual(altered, code)
+      writeFileSync(cli, altered)
+    }
     const env: NodeJS.ProcessEnv = {
       HOME: this.home, PATH: bare ? this.home : this.home + ':' + process.env.PATH,
       FACTORY_PIPELINE_SOCKET: '/not-a-pipeline', FACTORY_REQUEST_ID: 'old-17', FAULT: this.fault
@@ -42,7 +52,11 @@ class Trial {
     if (this.fault === 'an invalid zone') env.FACTORY_ZONE = 'PRIVATE PROVIDER DETAIL'
     if (this.fault === 'a default network') env.FACTORY_NETWORK = 'default'
     if (this.fault === 'a malformed deadline') env.FACTORY_EXPIRES = 'tomorrow'
-    const result = spawnSync('./factory', command.split(' '), { cwd, env, encoding: 'utf8', timeout: 10000 })
+    return { cwd, env, timeout: 10000 }
+  }
+
+  run(command: string, fresh = false, bare = false, input?: string) {
+    const result = spawnSync('./factory', command.split(' '), { ...this.checkout(fresh, bare), input, encoding: 'utf8' })
     this.code = result.status
     this.output = result.stdout + result.stderr
     assert.doesNotMatch(this.output, /PRIVATE PROVIDER DETAIL/)
@@ -147,7 +161,8 @@ Then('I see how to identify the VM and choose the tailnet during interactive sig
   const commands = this.output.split('\n').map(line => line.match(/^\s*\.\/factory (\w+)\s{2,}/)?.[1]).filter(Boolean)
   assert.deepEqual(commands, ['doctor', 'deploy', 'connect', 'status'])
   for (const term of ['original instance ID', 'interactive Tailscale sign-in', 'tag:factory-controller',
-    'device approval', 'MagicDNS', 'Roam sign-in', 'remove the trial device', 'IAP', 'grants'])
+    'device approval', 'MagicDNS', 'Roam sign-in', 'remove the trial device', 'IAP', 'grants',
+    'hidden prompt', 'unrecorded terminal', 'MATCH it exits 3'])
     assert.ok(this.output.includes(term), term)
 })
 Then('I see the exact numeric instance ID from creation without starting enrollment', function(this: Trial) {
@@ -162,4 +177,62 @@ Then('deployment blocks connection because the instance ID changed', function(th
   assert.equal(this.code, 3, this.output)
   assert.match(this.output, /instance ID.*[Dd]o not connect/)
   assert.doesNotMatch(this.output, /MATCH:|Original instance ID:/)
+})
+
+When('I run connect in a fresh checkout and privately enter {string}', { timeout: 15000 }, async function(this: Trial, id: string) {
+  const child = spawn('script', ['-qec', 'exec ./factory connect', '-E', 'always', '/dev/null'],
+    this.checkout(true, false))
+  let sent = false
+  this.output = ''
+  child.stdout.on('data', data => {
+    this.output += data
+    if (!sent && this.output.includes('Original instance ID (hidden):')) {
+      sent = true
+      child.stdin.write(id + '\n')
+    }
+  })
+  child.stderr.on('data', data => { this.output += data })
+  const [code] = await once(child, 'close')
+  this.code = code
+  assert.ok(sent, this.output)
+  assert.doesNotMatch(this.output, /PRIVATE PROVIDER DETAIL|998877665544332211[12]|18446744073709551616|0123456789/)
+  assert.equal(this.writes().length, this.previous)
+})
+
+When('I start connect from a private terminal', function(this: Trial) {
+  const result = spawnSync('script', ['-qec', 'exec ./factory connect', '/dev/null'],
+    { ...this.checkout(true, false), encoding: 'utf8' })
+  this.code = result.status
+  this.output = result.stdout + result.stderr
+})
+
+When('I pipe the original ID to connect', function(this: Trial) {
+  this.run('connect', true, false, '9988776655443322111\n')
+  assert.doesNotMatch(this.output, /9988776655443322111/)
+})
+
+Then('connect has not contacted the provider', function(this: Trial) {
+  assert.equal(this.calls().length, this.priorCalls)
+})
+
+Then('the original trial matches but setup stops before IAP and private access', function(this: Trial) {
+  assert.equal(this.code, 3, this.output)
+  assert.match(this.output, /MATCH: running VM/)
+  assert.match(this.output, /NOT VERIFIED: Roam startup or private access/)
+  assert.match(this.output, /BLOCKED: .*IAP/)
+})
+
+Then('the only new provider operations checked the project, inventory and effective firewall', function(this: Trial) {
+  const options = ['--project=synthetic-lab', '--format=json', '--quiet']
+  assert.deepEqual(this.calls().slice(this.priorCalls), [
+    ['config', 'get', 'project', '--quiet'],
+    ['compute', 'instances', 'list', ...options],
+    ['compute', 'disks', 'list', ...options],
+    ['compute', 'instances', 'network-interfaces', 'get-effective-firewalls', 'factory-roam',
+      '--zone=us-central1-a', ...options]
+  ])
+})
+
+Then('no matching trial or private access is reported', function(this: Trial) {
+  assert.doesNotMatch(this.output, /MATCH:|CONNECTED|Original instance ID: /)
 })

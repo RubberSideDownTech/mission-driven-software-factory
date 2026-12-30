@@ -54,7 +54,18 @@ test below is separate from deployment.
 A successful deploy prints the numeric ID from the creation response after
 checking it against live inventory. Keep it privately. A later status
 check cannot recover that original identity. See `./factory connect --help`
-for preparation. This revision blocks connection setup without writes.
+for preparation. With the original trial settings and externally bounded
+read access, `./factory connect` checks that ID against current inventory
+and repeats the infrastructure assessment. The hidden prompt requires
+a private unrecorded terminal and Bash. Enter the decimal ID exactly as
+printed, or submit a blank line to cancel. Do not run this through a
+shared terminal, recorder or agent session with real inputs.
+
+This is a **read-only checkpoint**, not authorization. Even a match exits 3.
+The command cannot verify the scope of the grant or the identity of a guest
+through IAP yet. It does not contact the guest or Tailscale. A previous match
+cannot authorize a later change: recheck the original ID, target and expiry
+and authenticate the intended guest before any future write.
 
 Deployment enables [guest attributes](https://docs.cloud.google.com/compute/docs/metadata/manage-guest-attributes)
 on this VM so the Google guest agent can publish its SSH host keys at
@@ -92,8 +103,9 @@ node ../node_modules/@cucumber/cucumber/bin/cucumber-js --import sandbox-tests/s
 ```
 
 The scenarios run the real commands in temporary checkouts against an
-executable gcloud substitute. They do not prove live provisioning or run the
-guest script. Live acceptance also needs an authorized supervised trial,
+executable gcloud substitute. Connect examples use Linux util-linux `script`
+to drive a pseudoterminal with echo initially enabled and synthetic IDs only.
+They do not prove live provisioning or run the guest script. Live acceptance also needs an authorized supervised trial,
 guest inspection, a restart and independent inventory checks after deletion.
 
 ## Check an authorized trial against Google Cloud (read-only)

@@ -12,10 +12,6 @@ case "${1-}" in
     fi
     ;;
 esac
-if [ "${1-}" = connect ]; then
-  echo 'BLOCKED: connection setup is not available in this revision. Nothing changed. See ./factory connect --help.' >&2
-  exit 3
-fi
 if ! command -v bun >/dev/null 2>&1; then
   echo 'MISSING  Bun runtime. Install Bun 1.4.5 (https://bun.sh), then run ./factory --help. Checks incomplete.' >&2
   exit 1
