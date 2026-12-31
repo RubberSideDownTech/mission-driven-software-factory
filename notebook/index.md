@@ -29,6 +29,7 @@ The dated notes preserve questions and sources from before publication. The Dece
 | Is a persistent Roam controller with replaceable workers viable? | [Session conclusion](entries/2026-12-24-roam-decision.md#session-conclusion-which-part-is-viable) · [One-setup handoff and costs at one, five and ten environments](entries/2026-12-24-roam-decision.md) |
 | How should a new session use Pi Roam for factory work? | [One failure, two reports and what must survive a change of controller](entries/2026-12-27-roam-handoff.md) |
 | Did the caller get the work when Fabro succeeded? | [Software Factory runs: what to show in Roam and what remains open](entries/2026-12-29-software-factory-runs.md) |
+| When is a pair of reviews enough to continue? | [A misleading message, three notations and the limits of a routing check](entries/2026-12-31-orchestration-handoff.md) |
 | What should Roam coordinate, and who can authorize it? | [Claude trial, controller isolation and factory upgrades](entries/2026-12-24-roam-authority.md) |
 | Can a client agent use more machines than intended? | [Private workspaces, inherited grants and missing rules](entries/2026-12-27-roam-grants.md) |
 | Can one project lose access without affecting another? | [What two synthetic repository checks left open](entries/2026-12-29-repository-discovery.md) |
