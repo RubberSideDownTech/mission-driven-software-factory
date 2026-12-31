@@ -31,6 +31,7 @@ The dated notes preserve questions and sources from before publication. The Dece
 | What should Roam coordinate, and who can authorize it? | [Claude trial, controller isolation and factory upgrades](entries/2026-12-24-roam-authority.md) |
 | Can a client agent use more machines than intended? | [Private workspaces, inherited grants and missing rules](entries/2026-12-27-roam-grants.md) |
 | Can one project lose access without affecting another? | [What two synthetic repository checks left open](entries/2026-12-29-repository-discovery.md) |
+| Where could we save human effort between a story and a PR? | [OpenFactory and Devfire](entries/2026-12-31-story-to-pr.md) · [What to notice during client handoffs](entries/2026-12-31-client-handoffs.md) |
 | What would prove the factory can run without my workstation? | [Browser preflight](entries/2026-12-24-roam-cloud-trial.md) · [Cloud acceptance checks](experiments/roam-cloud-factory.md) · [What a restart and passing tests missed](entries/2026-12-24-roam-offline-rehearsal.md) |
 | Which Daytona should we use? | [Roam experiments on v2 (.com); existing Fabro and SCB runs on v0 (.io)](entries/2026-12-24-roam-daytona.md) |
 | Can we recover work after deleting a worker? | [Trial plan](experiments/roam-daytona-v2.md) · [Restored edit, regional placement and cost](entries/2026-12-24-roam-worker-recovery.md) |
