@@ -23,6 +23,7 @@ The dated notes preserve questions and sources from before publication. The Dece
 | Did the right work happen next? | [Review, delivery and publication signals](entries/2026-12-29-workflow-signals.md) |
 | Can we trust a decision reviewer’s pass? | [Decision lab: what we measured and where to resume](entries/2026-12-22-decision-lab-handoff.md) |
 | Can we switch from Pi CLI to Roam? | [First launch and recovery checks after a rebuild](entries/2026-12-22-pi-roam.md) |
+| Where should we run Roam now? | [One laptop, two mobile devices and the client boundary](entries/2026-12-31-roam-laptop.md) · [Cloud and upgrade lessons to keep](entries/2026-12-31-roam-deployment-lessons.md) |
 | What can the factory repo bootstrap for Roam? | [Compatibility, live configuration checks and the first owner sign-in](entries/2026-12-24-roam-bootstrap.md) |
 | Can Roam coordinate work on separate machines? | [Isolation, recovery and idle costs](entries/2026-12-23-roam-control-plane.md) · [Proposed two-device rehearsal](experiments/roam-remote-workspace.md) |
 | Is a persistent Roam controller with replaceable workers viable? | [Session conclusion](entries/2026-12-24-roam-decision.md#session-conclusion-which-part-is-viable) · [One-setup handoff and costs at one, five and ten environments](entries/2026-12-24-roam-decision.md) |
