@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Orbit Garden · A playable rulebook</title>
+<style>
+:root{color-scheme:dark;--bg:#101723;--panel:#182334;--edge:#324359;--pale:#a7bcd0;--green:#b4efa2;--sun:#ffd185;--ice:#ecf3ff;--iris:#c7b0ff;font:15px/1.4 system-ui,sans-serif;color:var(--ice)}
+*{box-sizing:border-box}
+body{margin:0;background:radial-gradient(ellipse at 20% 28%,#18303944,transparent 55%),var(--bg);min-height:100vh}
+main{max-width:870px;margin:auto;padding:clamp(12px,3vw,26px)}
+header,.row,nav,.labels,.controls,.modes{display:flex;align-items:center;justify-content:space-between;gap:8px}
+header{padding:4px 0 18px;flex-wrap:wrap;border-bottom:1px solid var(--edge)}
+.brand{display:flex;align-items:center;gap:10px}h1,h2,p{margin:0}h1{font:400 clamp(25px,5vw,35px)/1.1 Georgia,serif;letter-spacing:-1px}
+.cap{font:600 10px/1.4 ui-monospace,monospace;letter-spacing:1.6px;text-transform:uppercase;color:var(--green)}
+small,.note{font-size:13px;color:var(--pale)}
+button,select{background:#223147;color:inherit;border:1px solid #425373;padding:10px 13px;border-radius:12px;cursor:pointer;font:inherit;line-height:1.2;font-weight:600;touch-action:manipulation}
+button:disabled{opacity:.45;cursor:default}button:not(:disabled):hover{filter:brightness(1.18)}
+button:active{transform:translateY(1px)}
+button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visible{outline:3px solid var(--sun);outline-offset:3px}
+nav,.modes{border:1px solid var(--edge);padding:4px;gap:2px;background:#0c131e;border-radius:14px}
+nav button,.modes button{font-size:13px;border:none;font-weight:600;color:var(--pale);background:transparent;border-radius:10px;padding:9px 15px}
+nav button[aria-pressed=true],.modes button[aria-pressed=true]{background:#33485c;color:white}
+#game{display:grid;grid-template-columns:minmax(0,1fr) minmax(211px,30%);gap:18px;align-items:center}
+#stage{min-width:0;position:relative}canvas{display:block;width:100%;height:auto;margin:auto}
+#board{max-width:min(100%,74vh);aspect-ratio:1}
+#message{position:absolute;top:44%;left:10%;right:10%;text-align:center;padding:14px;border-radius:18px;background:#0c1727f5;border:1px solid #4b6478;font:24px Georgia,serif;color:var(--sun)}
+#bar{display:flex;gap:12px;flex-direction:column;background:var(--panel);border-radius:20px;padding:17px;border:1px solid var(--edge);margin:16px 0}
+#bar h2{font:24px Georgia,serif}
+.stat{font-weight:600;font-size:15px}
+#meter{display:flex;gap:6px}.pip{background:#344357;border-radius:5px;width:33%;height:6px}.on{background:var(--green)}
+#next{display:inline-flex;align-items:center;gap:6px;font-size:14px}#next svg{width:34px;height:26px}
+.rule{display:grid;gap:5px}.rule select{width:100%;font-size:13px;padding:9px}
+#go{background:var(--green);color:#10251f;border-color:var(--green);flex:1}
+#reset{font-size:18px;padding:9px 13px}.link{background:none;padding:3px 0;border:0;text-align:left;color:var(--green);font-size:13px}
+.controls{justify-content:center;margin:-4px auto 18px;gap:7px;max-width:495px}
+.controls button{flex:1;min-height:53px;padding:6px 2px;display:grid;justify-items:center;gap:2px;font-size:12px;color:var(--pale)}
+.controls b{color:var(--ice);font-size:20px;line-height:1.05}
+.controls #drop{background:#24463e;border-color:#3f7663;color:#bceacb}
+.instruction{padding-top:14px;color:var(--pale);font-size:14px}.instruction b{font-weight:600;color:var(--ice)}
+#lab{padding-top:17px}.labintro{display:grid;gap:7px}h2{font:25px Georgia,serif}
+#pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:12px auto}
+figure{margin:0;border-radius:18px;background:#172435;border:1px solid var(--edge);overflow:hidden;padding:12px 7px}
+figcaption{text-align:center;font-size:14px;padding:0 5px}figcaption b{color:var(--green)}#pair figure:last-child b{color:var(--sun)}
+#pair canvas{max-width:350px}
+#scrub{width:100%;accent-color:var(--green);cursor:pointer}
+#conclusion{font-size:14px;color:var(--sun);margin-top:8px}
+#timeline{padding:13px;border:1px solid var(--edge);background:var(--panel);border-radius:15px}
+#timeline button{padding:8px;font-size:13px}#caption{font:13px ui-monospace,monospace;color:var(--pale);overflow-wrap:anywhere;margin:4px 0 0}
+footer{border-top:1px solid var(--edge);padding-top:12px;font-size:12px;color:var(--pale)}footer .row{flex-wrap:wrap}
+summary{cursor:pointer;color:var(--ice)}
+details p{padding:7px 0;max-width:72ch}
+[hidden]{display:none!important}
+@media(max-width:675px){
+main{max-width:515px;padding:12px}header{padding-bottom:10px}.brand svg{width:30px;height:30px}.brand{gap:6px}
+nav button,.modes button{padding:8px 9px;font-size:12px}
+#game{display:flex;flex-direction:column;gap:0}#stage{width:100%}
+#board{max-width:min(100%,52vh)}#bar{width:100%;display:grid;grid-template-columns:1fr 1fr;gap:9px 15px;margin:4px 0 12px;padding:12px}
+#meter,#bar h2,#bar>p{display:none}#bar .rule{gap:1px}#go{font-size:14px}.instruction{padding-top:10px;font-size:13px}
+.controls{margin:0 auto 12px}figure{padding:9px 1px}figcaption{font-size:12px}#timeline .row{flex-wrap:wrap}
+}
+@media(max-width:370px){button{padding:9px 8px}#bar{gap:8px}.brand svg{display:none}}
+</style>
+</head>
+<body><main>
+<header>
+<div class="brand"><svg width="42" height="42" viewBox="-23 -23 46 46" aria-hidden="true"><g fill="#b4efa2">
+<ellipse cy="-12" rx="5" ry="9"/><ellipse cy="-12" rx="5" ry="9" transform="rotate(60)"/><ellipse cy="-12" rx="5" ry="9" transform="rotate(120)"/><ellipse cy="-12" rx="5" ry="9" transform="rotate(180)"/><ellipse cy="-12" rx="5" ry="9" transform="rotate(240)"/><ellipse cy="-12" rx="5" ry="9" transform="rotate(300)"/></g><circle r="5" fill="#ffd185"/></svg>
+<div><div class="cap">A playable rulebook</div><h1>Orbit Garden</h1></div></div>
+<nav aria-label="View"><button id="toGame" aria-pressed="true">Play</button><button id="toLab" aria-pressed="false">Rule lab</button></nav>
+</header>
+<div id="player">
+<p class="instruction"><b>Grow three rings.</b> Steer the falling petals around the island. Fill a circle to clear it. Dashed cells show where you'll land.</p>
+<section id="game">
+<div id="stage"><canvas width="1060" height="1060" id="board" aria-label="Garden with five concentric rings" role="img"></canvas><div id="message" hidden></div></div>
+<aside id="bar">
+<h2>Your garden</h2>
+<div class="row"><small>Rings</small><span id="score" class="stat">0 / 3</span></div>
+<div id="meter"><span class="pip"></span><span class="pip"></span><span class="pip"></span></div>
+<div class="row"><small>Next</small><span id="next"></span></div>
+<label class="rule"><small>Turn at the island</small><select id="rule"><option value="hold">Hold position</option><option value="lift">Lift &amp; turn</option></select></label>
+<div class="row"><button id="go">Start</button><button id="reset" aria-label="New game" title="New game">↻</button></div>
+<p id="hint" class="note">Start the clock or use the controls to play one move at a time.</p>
+<button class="link" id="watch">Show a ring clearing →</button>
+<button class="link" id="compare">Compare turn rules →</button>
+</aside>
+</section>
+<div class="controls" aria-label="Game controls">
+<button id="west" aria-label="Counterclockwise, left arrow"><b>←</b>Left</button>
+<button id="turn" aria-label="Turn, up arrow"><b>⟳</b>Turn</button>
+<button id="east" aria-label="Clockwise, right arrow"><b>→</b>Right</button>
+<button id="tick" aria-label="Step in, down arrow"><b>↓</b>Step</button>
+<button id="drop" aria-label="Land, space bar"><b>⤓</b>Land</button>
+</div>
+</div>
+<section id="lab" hidden>
+<div class="labintro">
+<div class="cap">One tape · two rules</div>
+<h2>Should a blocked turn get a little lift?</h2>
+<p class="note">The left garden refuses a turn into the island. The right garden tries again one band out. Both receive exactly the same commands.</p>
+</div>
+<div id="pair">
+<figure><figcaption><b>Hold</b> · no adjustment</figcaption><canvas id="hold" width="800" height="800" role="img" aria-label="Hold rule"></canvas></figure>
+<figure><figcaption><b>Lift</b> · one band out</figcaption><canvas id="lift" width="800" height="800" role="img" aria-label="Lift rule"></canvas></figure>
+</div>
+<div id="timeline">
+<div class="row"><div class="modes"><button id="example">Found case</button><button id="mine">My moves</button></div>
+<div class="row"><button id="back" aria-label="Previous step">←</button><button id="replay">Replay</button><button id="forward" aria-label="Next step">→</button></div></div>
+<input type="range" min="0" max="5" value="5" id="scrub" aria-label="Replay position">
+<div class="row"><span id="at" class="stat"></span><small id="count"></small></div>
+<p id="caption"></p>
+<p id="conclusion" role="status"></p></div>
+<p class="hint note" style="margin:11px 0">The search tried shorter histories first. The difference is a design choice, not a verdict. A rejected turn is still recorded.</p>
+</section>
+<footer>
+<div class="row"><span id="engine" role="status">Loading local module…</span><span id="status" aria-live="polite">Ready</span></div>
+<details><summary>How to play &amp; what runs where</summary>
+<p>Left / right move around the circle. ↑ turns the shape. ↓ advances one beat. Space lands immediately. P pauses or resumes. Four arcs come first. Try landing them three spokes apart. The entry is always at the top. If it's blocked, start a new garden.</p>
+<p>Choose a turn rule before the first command. Start runs one beat per second; you can also play manually. Visiting the lab suspends the clock. In the lab, drag the timeline or replay your own moves. A replay holds up to 1,024 commands, including pauses. Reset clears the tape.</p>
+<p>Both gardens run the same embedded Blood module. The browser draws the pictures and supplies commands. Nothing is uploaded or saved.</p>
+</details></footer>
+</main>
+<script>
+/*HOST*/
+/*APP*/
+</script>
+</body></html>

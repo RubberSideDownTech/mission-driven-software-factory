@@ -1,0 +1,6 @@
+Package {
+    name: "lens"
+    caps: []
+    deps: [Dep { name: "journey", caps: [] }, Dep { name: "orbit", caps: [] }]
+    ffi: Ffi { symbols: ["play_v1"] }
+}

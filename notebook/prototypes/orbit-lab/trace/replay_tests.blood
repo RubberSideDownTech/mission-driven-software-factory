@@ -1,0 +1,17 @@
+namespace journey
+
+// A non-game consumer: a fee is charged on which side of a threshold?
+priv fn add(n: i32, amount: i32) -> i32 { n + amount }
+priv fn fee(n: i32, amount: i32) -> i32 {
+    let next = n + amount
+    if next > 10 { next - 1 } else { next }
+}
+
+test "a second domain can choose what to compare" {
+    let deposits: [i32; 3] = [4, 6, 2]
+    let zero: i32 = 0
+    assert replay(zero, deposits, add) == 12
+    assert replay(zero, deposits, fee) == 11
+    assert first_difference(zero, deposits, add, fee, { a, b => a == b }) is .Some(3)
+    assert first_difference(zero, deposits, add, fee, { a, b => (a > 0) == (b > 0) }) is .None
+}

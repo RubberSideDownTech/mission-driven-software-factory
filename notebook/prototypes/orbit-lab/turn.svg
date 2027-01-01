@@ -1,0 +1,52 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 800 395" width="800" height="395" role="img" aria-labelledby="title desc">
+  <title id="title">Orbit Garden: four steps inward, then turn</title>
+  <desc id="desc">The Hold rule leaves the three petals on the inner ring. Lift moves them out one band and turns them so they point inward.</desc>
+  <defs>
+    <g id="spoke" stroke="#101723" fill="#25384d" stroke-width="2">
+      <path d="M-8 -30 L-13 -49 A51 51 0 0 1 13 -49 L8 -30 A31 31 0 0 0 -8 -30Z"/>
+      <path d="M-13 -49 L-18 -68 A70 70 0 0 1 18 -68 L13 -49 A51 51 0 0 0 -13 -49Z"/>
+      <path d="M-18 -68 L-23 -87 A90 90 0 0 1 23 -87 L18 -68 A70 70 0 0 0 -18 -68Z"/>
+      <path d="M-23 -87 L-28 -106 A110 110 0 0 1 28 -106 L23 -87 A90 90 0 0 0 -23 -87Z"/>
+      <path d="M-28 -106 L-34 -126 A130 130 0 0 1 34 -126 L28 -106 A110 110 0 0 0 -28 -106Z"/>
+    </g>
+    <g id="quarter">
+      <use xlink:href="#spoke" transform="rotate(-30)"/>
+      <use xlink:href="#spoke"/>
+      <use xlink:href="#spoke" transform="rotate(30)"/>
+    </g>
+    <g id="garden">
+      <use xlink:href="#quarter"/>
+      <use xlink:href="#quarter" transform="rotate(90)"/>
+      <use xlink:href="#quarter" transform="rotate(180)"/>
+      <use xlink:href="#quarter" transform="rotate(270)"/>
+      <circle r="25" fill="#30574c"/>
+      <circle r="16" fill="none" stroke="#a7ed98" stroke-width="9" stroke-dasharray="4 6"/>
+      <circle r="8" fill="#ffc878"/>
+    </g>
+    <path id="tip" d="M-8 -30 L-13 -49 A51 51 0 0 1 13 -49 L8 -30 A31 31 0 0 0 -8 -30Z"/>
+  </defs>
+  <rect width="800" height="395" rx="22" fill="#101723"/>
+  <g text-anchor="middle" fill="#f0f6ff" font-family="system-ui, sans-serif">
+    <text x="400" y="36" font-size="17" letter-spacing="1.2">FOUR STEPS INWARD, THEN TURN</text>
+    <g transform="translate(207 192)">
+      <use xlink:href="#garden"/>
+      <g fill="#a7ed98" stroke="#101723" stroke-width="2">
+        <use xlink:href="#tip" transform="rotate(-30)"/>
+        <use xlink:href="#tip"/>
+        <use xlink:href="#tip" transform="rotate(30)"/>
+      </g>
+      <text y="161" font-size="22" fill="#a7ed98">Hold</text>
+      <text y="183" font-size="14">Stay on the inner ring</text>
+    </g>
+    <g transform="translate(593 192)">
+      <use xlink:href="#garden"/>
+      <g fill="#a7ed98" stroke="#101723" stroke-width="2">
+        <use xlink:href="#tip"/>
+        <path d="M-13 -49 L-18 -68 A70 70 0 0 1 18 -68 L13 -49 A51 51 0 0 0 -13 -49Z"/>
+        <path d="M-18 -68 L-23 -87 A90 90 0 0 1 23 -87 L18 -68 A70 70 0 0 0 -18 -68Z"/>
+      </g>
+      <text y="161" font-size="22" fill="#ffc878">Lift</text>
+      <text y="183" font-size="14">Step out one band and turn</text>
+    </g>
+  </g>
+</svg>
