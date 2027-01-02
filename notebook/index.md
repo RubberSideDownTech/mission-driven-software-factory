@@ -45,6 +45,7 @@ The dated notes preserve questions and sources from before publication. The Dece
 | Is another constraint worthwhile? | [Minimum sufficient constraints](entries/2026-12-16-minimum-sufficient-constraints.md) · [What escaped review?](entries/2026-12-19-review-effectiveness.md) · [Proposed paired comparison](experiments/compose-review-loops.md) |
 | Who or what should do a check? | [Choosing compute](entries/2026-12-14-choosing-compute.md) · [Helping the writer or the reviewer?](entries/2026-12-19-specification-effectiveness.md) |
 | What must survive a rewrite? | [Find a counterexample](entries/2026-12-14-properties-and-counterexamples.md) · [Stories as changes](entries/2026-12-14-stories-as-deltas.md) · [Compare regeneration approaches](entries/2026-12-14-stories-and-regeneration.md) |
+| Which code might we keep when rebuilding a factory tool? | [An executable domain behind human, agent and storage adapters](entries/2027-01-02-executable-domains.md) |
 | Which handoff should we automate? | [Trace a correction](entries/2026-12-19-reconstructing-agent-work.md) · [Challenge the timeline](entries/2026-12-17-evidence-assisted-eventstorming.md) · [When does an event warrant work?](entries/2026-12-17-event-driven-software-factory.md) |
 | Did a retry start new work? | [What survived a restart and what a request ID missed](entries/2026-12-27-roam-retries.md) |
 | Can an agent assemble a reliable handoff? | [The word counter that wasn’t a gate](entries/2026-12-27-composing-a-handoff.md) |
