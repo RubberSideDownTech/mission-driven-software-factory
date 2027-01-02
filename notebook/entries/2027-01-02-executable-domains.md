@@ -4,6 +4,8 @@
 
 We want a domain expert to be able to change a rule by examining its consequences, without having to inspect production code. We want agents to build different interfaces to that rule without reinterpreting it each time.
 
+**Where we stand:** We ran one compiled model in different hosts, found a short disagreement between two supplied rules and caught mistakes the compiler accepted. We haven't shown that an agent can discover a missing rule unaided, or that we can swap a store without losing evidence. [The studies, tools and remaining checks](2027-01-02-domain-tools.md) explain the limits.
+
 ## Start with a decision someone needs to make
 
 **Does this review cover the work in front of me?** This is a candidate for discussion, not a commissioned tool. The [existing review workflow](../../stories/review-one-decision-05852d32-c9f6-4890-8d30-668e22fdd491.md#ac-1) already identifies the draft, requirements and evidence assessed.
