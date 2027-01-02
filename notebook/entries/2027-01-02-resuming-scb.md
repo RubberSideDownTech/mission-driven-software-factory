@@ -1,0 +1,30 @@
+# What would let us resume the grading lab on different workers?
+
+2 January 2027 · The SlopCodeBench (SCB) lab uses separate workers to build and grade software. This handoff draws on the December proposals and operators’ reports, not a rerun or a fresh check of provider inventory. A change of workers is a reason to check the measurement again, not a reason to discard earlier observations.
+
+## What the old results can tell us
+
+The [plain-doer calibration](https://github.com/RubberSideDownTech/mission-driven-software-factory/blob/bfdc5601e8768daa65a37ae01a0afea134357452/notebook/entries/2026-12-28-scb-plain-doer.md#L3-L26) did not produce a uniform baseline. A missing submission left one planned checkpoint unmeasured. Regrading unchanged code changed results in both directions. One correction to the grader’s handling of temporary files affected several checkpoints. Keep the grader revision and conditions with the comparison. Don’t attribute all the movement to the coding agent.
+
+- **A grade isn’t permission to continue.** A completed implementation can receive a failing normal grade and still supply the next checkpoint. A timed-out implementation can have a [passing diagnostic](https://github.com/RubberSideDownTech/mission-driven-software-factory/blob/60504d3c394e893bd98fafcda6d4d6d29947f8aa/notebook/entries/2026-12-28-scb-checkpoint-construction.md#L5-L19) and still stop. No verdict is different again. The [proposed handoff](https://github.com/RubberSideDownTech/mission-driven-software-factory/blob/0588394716da281cec9fb753772bddf6dc28f781/software/scb-problem/cli/checkpoint.ts#L14-L46) gives only a normal grade a next source. Keep the [quality of the last code](https://github.com/RubberSideDownTech/mission-driven-software-factory/blob/60504d3c394e893bd98fafcda6d4d6d29947f8aa/notebook/entries/2026-12-28-scb-final-code.md#L3-L17) separate from the rule for awarding credit.
+- **A correct total can hide a wrong report.** [Swapping two attempts](https://github.com/RubberSideDownTech/mission-driven-software-factory/blob/60504d3c394e893bd98fafcda6d4d6d29947f8aa/notebook/entries/2026-12-28-scb-analysis-discrimination.md#L3-L13) left their total unchanged. A later check missed a [wrong row at the second checkpoint](https://github.com/RubberSideDownTech/mission-driven-software-factory/blob/60504d3c394e893bd98fafcda6d4d6d29947f8aa/notebook/entries/2026-12-28-scb-time-layers.md#L24-L34). Inspect each attempt as well as the total. The [proposed test changes](https://github.com/RubberSideDownTech/mission-driven-software-factory/blob/4bd0dce6aba8e8b4824e4601c2e6a8635d8cef34/software/scb-analysis/tests/ac-7-time.feature#L1-L15) also distinguish equal durations belonging to different attempts.
+- **Continuation isn’t recovery.** Operators prepared [separate continuation steps](https://github.com/RubberSideDownTech/mission-driven-software-factory/blob/60504d3c394e893bd98fafcda6d4d6d29947f8aa/notebook/entries/2026-12-29-scb-recovery.md#L3-L13). Before trusting unattended recovery, ask a fresh reader to distinguish an unstarted task, an interrupted evaluation and an unresolved worker. Replay a duplicate request with a harmless substitute and count actual starts. A missing removal receipt calls for reconciliation, not another launch.
+
+## Where work stopped
+
+Four local follow-ups recorded details worth keeping. The named revisions identify local notebook drafts for authorized follow-up, not code delivered on main. The private run records weren’t rechecked for this synthesis.
+
+| Draft | What to watch for on the next authorized check |
+|---|---|
+| Clock origin, `66a98e7` | A late-admitted problem lost its queue delay in the deadline calculation. Place each stage relative to its own problem before comparing it with the shared deadline. |
+| Input delivery, `09437f7` | A transfer stopped before the doer ran. Distinguish staging the files, delivering the ready marker, starting the doer and removing the worker. |
+| Test timeout, `1f70c92` | In a controlled reproduction, stopping one process interfered with later tests. Changing cleanup let those tests run. It didn’t explain the original timeout. |
+| Progress events, `7fa63eb` | A proposed check passed synthetic examples but would have refused real histories containing progress between start and finish. The reviewer withdrew the pass. Accept progress without counting it as a finish. |
+
+## What is the smallest part we need to own?
+
+The December [provider investigation](https://github.com/RubberSideDownTech/mission-driven-software-factory/blob/bfdc5601e8768daa65a37ae01a0afea134357452/notebook/entries/2026-12-28-scb-orchestration.md#L5-L17) didn’t establish a native Daytona v2 path for the Fabro versions inspected. [Roam’s separate v2 work](2026-12-24-roam-daytona.md) didn’t establish one either. Our own [launcher](../../software/available-assembly-lines/plain-doer/launcher.ts#L248-L254), [grader](../../software/scb-problem/fabro-grade/grade.ts#L30-L33) and [release check](../../software/available-assembly-lines/plain-doer/disposal.ts#L9-L24) also name Daytona. Changing a configuration file alone won’t make these checks portable.
+
+[Warp’s factory-as-code proposal](https://x.com/BHolmesDev/status/2138680056377401591) separates [runner definitions and benchmark tasks](https://github.com/warpdotdev/open-factory-spec/blob/131a6e04ef01c287967a0470a55a9cf48b05b907/SPEC.md#L252-L275). That makes a useful comparison possible on paper: hold the task and grading rules fixed while changing the worker. It doesn’t show that two providers enforce the same limits.
+
+First ask whether changing the provider adapter would suffice before replacing the [orchestrator](2026-12-31-orchestration-handoff.md). Before resuming, reconcile outstanding attempts, confirm provider scope and obtain fresh authorization. In an isolated synthetic rehearsal, require bounded worker lifetime, offline grading, intact evidence and verified disposal. Record the resolved [run definition](2026-12-29-software-factory-runs.md) and actual worker configuration. Keep results under changed conditions separate.

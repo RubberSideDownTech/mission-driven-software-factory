@@ -21,6 +21,8 @@ The dated notes preserve questions and sources from before publication. The Dece
 | If you need to decide… | Start here |
 |---|---|
 | Did the right work happen next? | [Review, delivery and publication signals](entries/2026-12-29-workflow-signals.md) |
+| What must survive a change of SCB workers? | [Grades, evidence, recovery and the provider boundary](entries/2027-01-02-resuming-scb.md) |
+| When should a conversation lead to action? | [Explore or deliver](entries/2026-12-31-explore-or-deliver.md) · [A comment, a council and a customer awaiting help](entries/2027-01-02-conversation-handoffs.md) |
 | Can we trust a decision reviewer’s pass? | [Decision lab: what we measured and where to resume](entries/2026-12-22-decision-lab-handoff.md) |
 | Can we switch from Pi CLI to Roam? | [First launch and recovery checks after a rebuild](entries/2026-12-22-pi-roam.md) |
 | Where should we run Roam now? | [One laptop, two mobile devices and the client boundary](entries/2026-12-31-roam-laptop.md) · [Cloud and upgrade lessons to keep](entries/2026-12-31-roam-deployment-lessons.md) |
