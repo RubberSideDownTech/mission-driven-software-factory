@@ -28,6 +28,8 @@ The dated notes preserve questions and sources from before publication. The Dece
 | Can Roam coordinate work on separate machines? | [Isolation, recovery and idle costs](entries/2026-12-23-roam-control-plane.md) · [Proposed two-device rehearsal](experiments/roam-remote-workspace.md) |
 | Is a persistent Roam controller with replaceable workers viable? | [Session conclusion](entries/2026-12-24-roam-decision.md#session-conclusion-which-part-is-viable) · [One-setup handoff and costs at one, five and ten environments](entries/2026-12-24-roam-decision.md) |
 | How should a new session use Pi Roam for factory work? | [One failure, two reports and what must survive a change of controller](entries/2026-12-27-roam-handoff.md) |
+| Did the caller get the work when Fabro succeeded? | [Software Factory runs: what to show in Roam and what remains open](entries/2026-12-29-software-factory-runs.md) |
+| When is a pair of reviews enough to continue? | [A misleading message, three notations and the limits of a routing check](entries/2026-12-31-orchestration-handoff.md) |
 | What should Roam coordinate, and who can authorize it? | [Claude trial, controller isolation and factory upgrades](entries/2026-12-24-roam-authority.md) |
 | Can a client agent use more machines than intended? | [Private workspaces, inherited grants and missing rules](entries/2026-12-27-roam-grants.md) |
 | Can one project lose access without affecting another? | [What two synthetic repository checks left open](entries/2026-12-29-repository-discovery.md) |
@@ -38,6 +40,7 @@ The dated notes preserve questions and sources from before publication. The Dece
 | Can we recover work after deleting a worker? | [Trial plan](experiments/roam-daytona-v2.md) · [Restored edit, regional placement and cost](entries/2026-12-24-roam-worker-recovery.md) |
 | Will the next agent clean up without a reminder? | [What we removed, what we kept and how to check the new instruction](entries/2026-12-23-cleanup.md) |
 | Can a fresh agent use what the last one learned? | [Four kinds of learning, where to look and what to test next](entries/2026-12-23-factory-learning.md) |
+| Why did the agent ask again? | [What search can miss, how a citation disappeared and when to revisit the handoff](entries/2026-12-31-notebook-search-handoff.md) |
 | What should the research assistant bring to the steward? | [Second-brain research and implementation handoff](entries/2026-12-22-second-brain.md) |
 | Can we discover requirements by changing a UI during use? | [What changed over three versions](entries/2026-12-24-building-through-use.md) · [Why try Pi Roam before Rex?](entries/2026-12-23-agentic-surfaces.md) |
 | Can an expert challenge the choices in a domain interview? | [A missing action, a mistaken premise and a question that stayed open](entries/2026-12-28-domain-interview.md) |
